@@ -1,0 +1,71 @@
+'use client'
+
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Button } from '@/components/ui/button'
+import { PageHeader } from '@/components/layouts/page-header'
+import { ArrowLeft, MessageCircle, Cake, UserX } from 'lucide-react'
+import Link from 'next/link'
+import { SafeDate } from '@/components/safe-format'
+import { generateWhatsAppLink } from '@/lib/whatsapp'
+
+interface InactiveC { id: string; name: string; phone: string; lastDate: string | null }
+interface BirthdayC { id: string; name: string; phone: string; birthday: string }
+
+export function ClientsView({ slug, tenantName, inactive, birthdays }: { slug: string; tenantName: string; inactive: InactiveC[]; birthdays: BirthdayC[] }) {
+  return (
+    <div className="min-h-screen bg-background p-4 md:p-8">
+      <div className="mx-auto max-w-3xl space-y-6">
+        <Link href={`/${slug}/pro`}><Button variant="ghost" size="sm" className="gap-1"><ArrowLeft className="h-4 w-4" /> Voltar</Button></Link>
+        <PageHeader title="Clientes" description="Clientes inativos e aniversários" />
+
+        <Card>
+          <CardHeader><CardTitle className="flex items-center gap-2"><UserX className="h-5 w-5 text-destructive" /> Clientes Inativos</CardTitle></CardHeader>
+          <CardContent>
+            {(inactive?.length ?? 0) === 0 ? <p className="text-sm text-muted-foreground">Nenhum cliente inativo</p> : (
+              <div className="space-y-3">
+                {(inactive ?? []).map((c: InactiveC) => (
+                  <div key={c.id} className="flex items-center justify-between rounded-lg bg-muted/50 p-3">
+                    <div>
+                      <p className="font-medium">{c.name}</p>
+                      <p className="text-xs text-muted-foreground">
+                        Último agendamento: {c.lastDate ? <SafeDate date={c.lastDate} options={{ dateStyle: 'medium' }} /> : 'Nunca'}
+                      </p>
+                    </div>
+                    {c.phone && (
+                      <a href={generateWhatsAppLink(c.phone, `Olá ${c.name}! \ud83d\udc4b Sentimos sua falta no ${tenantName}. Que tal agendar um horário? \u2728`)} target="_blank" rel="noopener">
+                        <Button size="sm" variant="outline" className="gap-1"><MessageCircle className="h-3 w-3" /> WhatsApp</Button>
+                      </a>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader><CardTitle className="flex items-center gap-2"><Cake className="h-5 w-5 text-primary" /> Aniversários do Mês</CardTitle></CardHeader>
+          <CardContent>
+            {(birthdays?.length ?? 0) === 0 ? <p className="text-sm text-muted-foreground">Nenhum aniversário este mês</p> : (
+              <div className="space-y-3">
+                {(birthdays ?? []).map((c: BirthdayC) => (
+                  <div key={c.id} className="flex items-center justify-between rounded-lg bg-muted/50 p-3">
+                    <div>
+                      <p className="font-medium">{c.name} \ud83c\udf82</p>
+                      <p className="text-xs text-muted-foreground"><SafeDate date={c.birthday} options={{ day: 'numeric', month: 'long' }} /></p>
+                    </div>
+                    {c.phone && (
+                      <a href={generateWhatsAppLink(c.phone, `Feliz aniversário, ${c.name}! \ud83c\udf89 O ${tenantName} tem um presente especial pra você! \ud83c\udf81`)} target="_blank" rel="noopener">
+                        <Button size="sm" variant="outline" className="gap-1"><MessageCircle className="h-3 w-3" /> WhatsApp</Button>
+                      </a>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  )
+}

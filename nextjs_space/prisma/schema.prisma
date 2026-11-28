@@ -1,0 +1,249 @@
+generator client {
+    provider = "prisma-client-js"
+    binaryTargets = ["native"]
+}
+
+datasource db {
+    provider = "sqlite"
+    url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  SUPER_ADMIN
+  ADMIN
+  PROFESSIONAL
+  CLIENT
+}
+
+enum AppointmentStatus {
+  PENDING
+  CONFIRMED
+  COMPLETED
+  CANCELLED
+}
+
+enum CouponType {
+  PERCENT
+  FIXED
+}
+
+model Tenant {
+  id              String          @id @default(cuid())
+  slug            String          @unique
+  name            String
+  phone           String?         
+  address         String?
+  logo            String?
+  inactivityDays  Int             @default(30)
+  active          Boolean         @default(true)
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  users           User[]
+  professionals   Professional[]
+  services        Service[]
+  schedules       Schedule[]
+  scheduleBlocks  ScheduleBlock[]
+  appointments    Appointment[]
+  coupons         Coupon[]
+  clientRecords   ClientRecord[]
+  inviteLinks     InviteLink[]
+  messageTemplates MessageTemplate[]
+
+  @@index([slug])
+}
+
+model User {
+  id            String    @id @default(cuid())
+  name          String
+  email         String    @unique
+  passwordHash  String
+  phone         String?
+  birthday      DateTime?
+  avatar        String?
+  role          UserRole  @default(CLIENT)
+  tenantId      String?
+  tenant        Tenant?   @relation(fields: [tenantId], references: [id])
+  primaryProId  String?
+  primaryPro    Professional? @relation("ClientPrimaryPro", fields: [primaryProId], references: [id])
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  professional  Professional?
+  appointments  Appointment[] @relation("ClientAppointments")
+  clientRecords ClientRecord[] @relation("ClientRecords")
+
+  @@index([tenantId])
+  @@index([primaryProId])
+  @@index([role])
+  @@index([email])
+}
+
+model Professional {
+  id            String    @id @default(cuid())
+  userId        String    @unique
+  user          User      @relation(fields: [userId], references: [id])
+  tenantId      String
+  tenant        Tenant    @relation(fields: [tenantId], references: [id])
+  specialties   String?
+  bio           String?
+  permissions   String    @default("{\"canCreateCoupons\":true,\"canViewRecords\":true,\"canSendWhatsApp\":true}")
+  active        Boolean   @default(true)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  services      Service[]
+  schedules     Schedule[]
+  scheduleBlocks ScheduleBlock[]
+  appointments  Appointment[]
+  coupons       Coupon[]
+  clientRecords ClientRecord[] @relation("ProfessionalRecords")
+  messageTemplates MessageTemplate[]
+  assignedClients  User[]        @relation("ClientPrimaryPro")
+
+  @@index([tenantId])
+  @@index([userId])
+}
+
+model Service {
+  id              String    @id @default(cuid())
+  professionalId  String
+  professional    Professional @relation(fields: [professionalId], references: [id])
+  tenantId        String
+  tenant          Tenant    @relation(fields: [tenantId], references: [id])
+  name            String
+  description     String?
+  duration        Int       // in minutes
+  price           Float
+  active          Boolean   @default(true)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  appointments    Appointment[]
+
+  @@index([professionalId])
+  @@index([tenantId])
+}
+
+model Schedule {
+  id              String    @id @default(cuid())
+  professionalId  String
+  professional    Professional @relation(fields: [professionalId], references: [id])
+  tenantId        String
+  tenant          Tenant    @relation(fields: [tenantId], references: [id])
+  dayOfWeek       Int       // 0=Sunday, 1=Monday, etc.
+  startTime       String    // HH:mm
+  endTime         String    // HH:mm
+  createdAt       DateTime  @default(now())
+
+  @@index([professionalId])
+  @@index([tenantId])
+}
+
+model ScheduleBlock {
+  id              String    @id @default(cuid())
+  professionalId  String
+  professional    Professional @relation(fields: [professionalId], references: [id])
+  tenantId        String
+  tenant          Tenant    @relation(fields: [tenantId], references: [id])
+  startDate       DateTime
+  endDate         DateTime
+  reason          String?
+  createdAt       DateTime  @default(now())
+
+  @@index([professionalId])
+  @@index([tenantId])
+}
+
+model Appointment {
+  id              String            @id @default(cuid())
+  clientId        String
+  client          User              @relation("ClientAppointments", fields: [clientId], references: [id])
+  professionalId  String
+  professional    Professional      @relation(fields: [professionalId], references: [id])
+  serviceId       String
+  service         Service           @relation(fields: [serviceId], references: [id])
+  tenantId        String
+  tenant          Tenant            @relation(fields: [tenantId], references: [id])
+  date            DateTime
+  startTime       String            // HH:mm
+  endTime         String            // HH:mm
+  status          AppointmentStatus @default(PENDING)
+  notes           String?
+  couponId        String?
+  coupon          Coupon?           @relation(fields: [couponId], references: [id])
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+  clientRecord    ClientRecord?
+
+  @@index([clientId])
+  @@index([professionalId])
+  @@index([tenantId])
+  @@index([date])
+  @@index([status])
+}
+
+model Coupon {
+  id              String     @id @default(cuid())
+  professionalId  String
+  professional    Professional @relation(fields: [professionalId], references: [id])
+  tenantId        String
+  tenant          Tenant     @relation(fields: [tenantId], references: [id])
+  code            String
+  type            CouponType
+  value           Float
+  validUntil      DateTime?
+  maxUses         Int?
+  usedCount       Int        @default(0)
+  active          Boolean    @default(true)
+  createdAt       DateTime   @default(now())
+
+  appointments    Appointment[]
+
+  @@unique([code, tenantId])
+  @@index([professionalId])
+  @@index([tenantId])
+}
+
+model ClientRecord {
+  id              String    @id @default(cuid())
+  clientId        String
+  client          User      @relation("ClientRecords", fields: [clientId], references: [id])
+  professionalId  String
+  professional    Professional @relation("ProfessionalRecords", fields: [professionalId], references: [id])
+  tenantId        String
+  tenant          Tenant    @relation(fields: [tenantId], references: [id])
+  appointmentId   String?   @unique
+  appointment     Appointment? @relation(fields: [appointmentId], references: [id])
+  procedure       String
+  notes           String?
+  createdAt       DateTime  @default(now())
+
+  @@index([clientId])
+  @@index([professionalId])
+  @@index([tenantId])
+}
+
+model InviteLink {
+  id        String    @id @default(cuid())
+  tenantId  String
+  tenant    Tenant    @relation(fields: [tenantId], references: [id])
+  token     String    @unique
+  expiresAt DateTime?
+  used      Boolean   @default(false)
+  createdAt DateTime  @default(now())
+
+  @@index([tenantId])
+  @@index([token])
+}
+
+model MessageTemplate {
+  id              String    @id @default(cuid())
+  professionalId  String
+  professional    Professional @relation(fields: [professionalId], references: [id])
+  tenantId        String
+  tenant          Tenant    @relation(fields: [tenantId], references: [id])
+  type            String    // INACTIVE, BIRTHDAY
+  content         String
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([professionalId])
+  @@index([tenantId])
+}

@@ -1,0 +1,140 @@
+import { auth } from '@/auth'
+import { redirect } from 'next/navigation'
+import { prisma } from '@/lib/db'
+import { ProDashboard } from './dashboard'
+
+export default async function ProPage({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = await params
+  const session = await auth()
+  if (!session?.user) redirect('/login')
+  const role = (session.user as any)?.role
+  let proId = (session.user as any)?.professionalId
+
+  if (role !== 'PROFESSIONAL' && role !== 'SUPER_ADMIN') redirect('/login')
+
+  const tenant = await prisma.tenant.findUnique({
+    where: { slug },
+  })
+  if (!tenant) redirect('/')
+
+  // Se for SUPER_ADMIN, seleciona o primeiro profissional do tenant para permitir visualizar o painel
+  if (role === 'SUPER_ADMIN' && !proId) {
+    const firstPro = await prisma.professional.findFirst({
+      where: { tenantId: tenant.id },
+      include: { user: true },
+    })
+    proId = firstPro?.id ?? null
+  }
+
+  if (!proId) {
+    return (
+      <div className="p-8 text-center">
+        <p className="text-muted-foreground">Nenhum profissional cadastrado neste salão para exibir o painel.</p>
+        <a href={`/${slug}/admin`} className="text-primary underline mt-2 inline-block">Cadastrar profissionais no Admin</a>
+      </div>
+    )
+  }
+
+  const currentPro = await prisma.professional.findUnique({
+    where: { id: proId },
+    include: { user: true },
+  })
+  if (!currentPro) redirect('/login')
+
+  const now = new Date()
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  const todayEnd = new Date(todayStart)
+  todayEnd.setDate(todayEnd.getDate() + 1)
+
+  const weekStart = new Date(todayStart)
+  weekStart.setDate(weekStart.getDate() - weekStart.getDay())
+
+  // Busca dados RESTRITOS exclusivamente a este profissional
+  const [appointments, services, schedules, blocks, clients] = await Promise.all([
+    prisma.appointment.findMany({
+      where: { professionalId: proId, tenantId: tenant.id },
+      include: {
+        service: true,
+        client: { select: { name: true, phone: true, email: true } },
+      },
+      orderBy: { date: 'desc' },
+      take: 200,
+    }),
+    prisma.service.findMany({
+      where: { professionalId: proId, tenantId: tenant.id },
+      orderBy: { createdAt: 'desc' },
+    }),
+    prisma.schedule.findMany({
+      where: { professionalId: proId, tenantId: tenant.id },
+      orderBy: { dayOfWeek: 'asc' },
+    }),
+    prisma.scheduleBlock.findMany({
+      where: { professionalId: proId, tenantId: tenant.id },
+      orderBy: { startDate: 'desc' },
+    }),
+    // Clientes que estão vinculados diretamente a este profissional ou que já agendaram com ele
+    prisma.user.findMany({
+      where: {
+        tenantId: tenant.id,
+        role: 'CLIENT',
+        OR: [
+          { primaryProId: proId },
+          { appointments: { some: { professionalId: proId } } },
+        ],
+      },
+      orderBy: { name: 'asc' },
+    }),
+  ])
+
+  return (
+    <ProDashboard
+      slug={slug}
+      tenantName={tenant.name}
+      proId={proId}
+      proName={currentPro.user?.name ?? 'Profissional'}
+      proEmail={currentPro.user?.email ?? ''}
+      specialties={currentPro.specialties ?? ''}
+      appointments={appointments.map((a) => ({
+        id: a.id,
+        clientName: a.client?.name ?? 'Cliente',
+        clientPhone: a.client?.phone ?? '',
+        clientEmail: a.client?.email ?? '',
+        serviceName: a.service?.name ?? 'Serviço',
+        duration: a.service?.duration ?? 60,
+        price: a.service?.price ?? 0,
+        date: a.date.toISOString(),
+        startTime: a.startTime,
+        endTime: a.endTime,
+        status: a.status,
+      }))}
+      services={services.map((s) => ({
+        id: s.id,
+        name: s.name,
+        description: s.description ?? '',
+        duration: s.duration,
+        price: s.price,
+        active: s.active,
+      }))}
+      schedules={schedules.map((sch) => ({
+        id: sch.id,
+        dayOfWeek: sch.dayOfWeek,
+        startTime: sch.startTime,
+        endTime: sch.endTime,
+      }))}
+      blocks={blocks.map((b) => ({
+        id: b.id,
+        startDate: b.startDate.toISOString(),
+        endDate: b.endDate.toISOString(),
+        reason: b.reason ?? 'Bloqueio de horário',
+      }))}
+      clients={clients.map((c) => ({
+        id: c.id,
+        name: c.name,
+        email: c.email,
+        phone: c.phone ?? '',
+        createdAt: c.createdAt.toISOString(),
+        isPrimary: c.primaryProId === proId,
+      }))}
+    />
+  )
+}
