@@ -1,0 +1,21 @@
+name: Descompactar ZIP
+on:
+  push:
+    paths:
+      - 'projeto.zip'
+jobs:
+  unzip:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extrair e limpar
+        run: |
+          unzip -o projeto.zip
+          rm projeto.zip
+          git config user.name "GitHub Action"
+          git config user.email "action@github.com"
+          git add .
+          git commit -m "Descompacta projeto.zip automaticamente"
+          git push
