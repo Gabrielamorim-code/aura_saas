@@ -101,6 +101,7 @@ interface CouponRow {
   maxUses: number | null
   usedCount: number
   active: boolean
+  singleUsePerClient: boolean
 }
 
 const appointmentStatusLabel: Record<string, string> = {

@@ -147,6 +147,7 @@ export default async function ProPage({ params }: { params: Promise<{ slug: stri
         maxUses: coupon.maxUses,
         usedCount: coupon.usedCount,
         active: coupon.active,
+        singleUsePerClient: coupon.singleUsePerClient,
       }))}
     />
   )

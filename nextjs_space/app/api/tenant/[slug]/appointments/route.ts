@@ -2,6 +2,7 @@ export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { auth } from '@/auth'
 import { prisma } from '@/lib/db'
+import { getSaoPauloDateTime } from '@/lib/sao-paulo-time'
 
 export async function GET(request: Request, { params }: { params: Promise<{ slug: string }> }) {
   const session = await auth()
@@ -43,11 +44,21 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
   const tenant = await prisma.tenant.findUnique({ where: { slug } })
   if (!tenant) return NextResponse.json({ error: 'Salão não encontrado' }, { status: 404 })
 
+  let targetClientIdForRetry: string | null = null
+  let couponForRetry: Awaited<ReturnType<typeof prisma.coupon.findFirst>> = null
+
   try {
     const { professionalId, serviceId, date, startTime, clientId, notes, couponId } = await request.json()
 
     if (!professionalId || !serviceId || typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date) || typeof startTime !== 'string' || !/^\d{2}:\d{2}$/.test(startTime)) {
       return NextResponse.json({ error: 'Profissional, serviço, data e horário são obrigatórios' }, { status: 400 })
+    }
+    const nowInSaoPaulo = getSaoPauloDateTime()
+    if (`${date}T${startTime}` <= `${nowInSaoPaulo.date}T${nowInSaoPaulo.time}`) {
+      return NextResponse.json(
+        { error: 'Não é possível agendar em uma data ou horário que já passou.' },
+        { status: 400 },
+      )
     }
 
     const service = await prisma.service.findFirst({ where: { id: serviceId, tenantId: tenant.id, professionalId, active: true } })
@@ -68,6 +79,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
       return NextResponse.json({ error: 'Não é permitido agendar para outro cliente' }, { status: 403 })
     }
     const targetClientId = role === 'CLIENT' ? session.user.id : (clientId || session.user.id)
+    targetClientIdForRetry = targetClientId
     const targetClient = await prisma.user.findFirst({ where: { id: targetClientId, tenantId: tenant.id, role: 'CLIENT' } })
     if (!targetClient) return NextResponse.json({ error: 'Cliente não encontrado neste estabelecimento' }, { status: 404 })
     const startMinutes = timeToMinutes(startTime)
@@ -151,13 +163,47 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
           OR: [{ validUntil: null }, { validUntil: { gte: new Date() } }],
         },
       })
+      couponForRetry = coupon
       if (!coupon || (coupon.maxUses !== null && coupon.usedCount >= coupon.maxUses)) {
         return NextResponse.json({ error: 'O cupom não é mais válido ou não possui usos disponíveis' }, { status: 400 })
+      }
+      if (coupon.singleUsePerClient) {
+        const previousUse = await prisma.appointment.findFirst({
+          where: {
+            clientId: targetClientId,
+            tenantId: tenant.id,
+            couponId: coupon.id,
+            status: { not: 'CANCELLED' },
+          },
+          select: { id: true },
+        })
+        if (previousUse) {
+          return NextResponse.json(
+            { error: 'Este cupom é de uso único por cliente e já foi utilizado por você.' },
+            { status: 400 },
+          )
+        }
       }
     }
 
     const appt = await prisma.$transaction(async (transaction) => {
+      const currentSaoPauloTime = getSaoPauloDateTime()
+      if (`${date}T${startTime}` <= `${currentSaoPauloTime.date}T${currentSaoPauloTime.time}`) {
+        throw new Error('APPOINTMENT_TIME_PASSED')
+      }
       if (coupon) {
+        if (coupon.singleUsePerClient) {
+          const previousUse = await transaction.appointment.findFirst({
+            where: {
+              clientId: targetClientId,
+              tenantId: tenant.id,
+              couponId: coupon.id,
+              status: { not: 'CANCELLED' },
+            },
+            select: { id: true },
+          })
+          if (previousUse) throw new Error('COUPON_ALREADY_USED')
+        }
         const couponUpdate = await transaction.coupon.updateMany({
           where: {
             id: coupon.id,
@@ -184,12 +230,41 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
           couponId: coupon?.id ?? null,
         },
       })
-    })
+    }, { isolationLevel: 'Serializable' })
 
     return NextResponse.json(appt)
   } catch (e: any) {
+    if (e?.message === 'APPOINTMENT_TIME_PASSED') {
+      return NextResponse.json(
+        { error: 'Não é possível agendar em uma data ou horário que já passou.' },
+        { status: 400 },
+      )
+    }
+    if (e?.message === 'COUPON_ALREADY_USED') {
+      return NextResponse.json(
+        { error: 'Este cupom é de uso único por cliente e já foi utilizado por você.' },
+        { status: 400 },
+      )
+    }
     if (e?.message === 'COUPON_UNAVAILABLE') {
       return NextResponse.json({ error: 'O cupom não possui usos disponíveis' }, { status: 409 })
+    }
+    if (e?.code === 'P2034' && couponForRetry?.singleUsePerClient && targetClientIdForRetry) {
+      const previousUse = await prisma.appointment.findFirst({
+        where: {
+          clientId: targetClientIdForRetry,
+          tenantId: tenant.id,
+          couponId: couponForRetry.id,
+          status: { not: 'CANCELLED' },
+        },
+        select: { id: true },
+      })
+      if (previousUse) {
+        return NextResponse.json(
+          { error: 'Este cupom é de uso único por cliente e já foi utilizado por você.' },
+          { status: 400 },
+        )
+      }
     }
     console.error('Create appointment error:', e)
     return NextResponse.json({ error: 'Erro ao criar agendamento' }, { status: 500 })

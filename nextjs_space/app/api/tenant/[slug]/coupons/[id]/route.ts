@@ -27,9 +27,30 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ sl
   const coupon = await getOwnedCoupon(slug, id, session)
   if (!coupon) return NextResponse.json({ error: 'Cupom não encontrado' }, { status: 404 })
 
-  const { active } = await request.json()
-  if (typeof active !== 'boolean') return NextResponse.json({ error: 'Status inválido' }, { status: 400 })
-  const updated = await prisma.coupon.update({ where: { id }, data: { active } })
+  let payload: unknown
+  try {
+    payload = await request.json()
+  } catch {
+    return NextResponse.json({ error: 'Dados inválidos' }, { status: 400 })
+  }
+  if (!payload || typeof payload !== 'object') {
+    return NextResponse.json({ error: 'Dados inválidos' }, { status: 400 })
+  }
+  const body = payload as { active?: unknown; singleUsePerClient?: unknown }
+  if (
+    (body.active !== undefined && typeof body.active !== 'boolean') ||
+    (body.singleUsePerClient !== undefined && typeof body.singleUsePerClient !== 'boolean') ||
+    (body.active === undefined && body.singleUsePerClient === undefined)
+  ) {
+    return NextResponse.json({ error: 'Dados inválidos' }, { status: 400 })
+  }
+  const updated = await prisma.coupon.update({
+    where: { id },
+    data: {
+      ...(body.active !== undefined ? { active: body.active } : {}),
+      ...(body.singleUsePerClient !== undefined ? { singleUsePerClient: Boolean(body.singleUsePerClient) } : {}),
+    },
+  })
   return NextResponse.json(updated)
 }
 
