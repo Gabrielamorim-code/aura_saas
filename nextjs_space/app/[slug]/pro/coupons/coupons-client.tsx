@@ -16,20 +16,24 @@ import Link from 'next/link'
 import { SafeDate } from '@/components/safe-format'
 import { parseDecimalInput } from '@/lib/number-format'
 
-interface Cpn { id: string; code: string; type: string; value: number; validUntil: string | null; maxUses: number | null; usedCount: number; active: boolean }
+interface Cpn { id: string; code: string; type: string; value: number; validUntil: string | null; maxUses: number | null; usedCount: number; active: boolean; singleUsePerClient: boolean; professionalId?: string; professionalName?: string }
+interface ProOption { id: string; name: string }
 
-export function CouponsClient({ slug, proId, coupons, embedded = false }: { slug: string; proId: string; coupons: Cpn[]; embedded?: boolean }) {
+export function CouponsClient({ slug, proId, professionals, coupons, embedded = false }: { slug: string; proId?: string; professionals?: ProOption[]; coupons: Cpn[]; embedded?: boolean }) {
   const [show, setShow] = useState(false)
   const [code, setCode] = useState('')
   const [type, setType] = useState('PERCENT')
   const [value, setValue] = useState('10')
+  const [singleUsePerClient, setSingleUsePerClient] = useState(true)
   const [validUntil, setValidUntil] = useState('')
   const [maxUses, setMaxUses] = useState(50)
+  const [selectedProId, setSelectedProId] = useState(proId ?? professionals?.[0]?.id ?? '')
   const [creating, setCreating] = useState(false)
   const router = useRouter()
 
   async function create() {
     if (!code) { toast.error('Código obrigatório'); return }
+    if (!proId && !selectedProId) { toast.error('Selecione um profissional'); return }
     const parsedValue = parseDecimalInput(value)
     if (
       !Number.isFinite(parsedValue) ||
@@ -43,7 +47,15 @@ export function CouponsClient({ slug, proId, coupons, embedded = false }: { slug
     try {
       const res = await fetch(`/api/tenant/${slug}/coupons`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code: code.toUpperCase(), type, value: parsedValue, validUntil: validUntil || null, maxUses, professionalId: proId }),
+        body: JSON.stringify({
+          code: code.toUpperCase(),
+          type,
+          value: parsedValue,
+          singleUsePerClient,
+          validUntil: validUntil || null,
+          maxUses,
+          professionalId: proId ?? selectedProId,
+        }),
       })
       if (res.ok) { toast.success('Cupom criado!'); setShow(false); setCode(''); router.refresh() }
       else toast.error('Erro')
@@ -62,6 +74,25 @@ export function CouponsClient({ slug, proId, coupons, embedded = false }: { slug
       router.refresh()
     } catch {
       toast.error('Não foi possível alterar o cupom')
+    }
+  }
+
+  async function updateUsagePolicy(coupon: Cpn, singleUsePerClient: boolean) {
+    try {
+      const response = await fetch(`/api/tenant/${slug}/coupons/${coupon.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ singleUsePerClient }),
+      })
+      if (!response.ok) {
+        const data = await response.json()
+        toast.error(data?.error ?? 'Não foi possível atualizar a regra de uso')
+        return
+      }
+      toast.success('Regra de uso atualizada')
+      router.refresh()
+    } catch {
+      toast.error('Não foi possível atualizar a regra de uso')
     }
   }
 
@@ -90,6 +121,19 @@ export function CouponsClient({ slug, proId, coupons, embedded = false }: { slug
             <DialogContent className="max-h-[90vh] overflow-y-auto">
               <DialogHeader><DialogTitle>Criar Cupom</DialogTitle></DialogHeader>
               <div className="space-y-4 pt-2">
+                {!proId && (
+                  <div className="space-y-2">
+                    <Label>Profissional</Label>
+                    <Select value={selectedProId} onValueChange={setSelectedProId}>
+                      <SelectTrigger><SelectValue placeholder="Selecione um profissional" /></SelectTrigger>
+                      <SelectContent>
+                        {(professionals ?? []).map((professional) => (
+                          <SelectItem key={professional.id} value={professional.id}>{professional.name}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
                 <div className="space-y-2"><Label>Código</Label><Input value={code} onChange={(e: any) => setCode(e.target.value)} placeholder="BEMVINDA10" /></div>
                 <div className="space-y-2">
                   <Label>Tipo</Label>
@@ -100,6 +144,24 @@ export function CouponsClient({ slug, proId, coupons, embedded = false }: { slug
                       <SelectItem value="FIXED">Valor Fixo (R$)</SelectItem>
                     </SelectContent>
                   </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label>Regra de uso por cliente</Label>
+                  <Select
+                    value={singleUsePerClient ? 'single' : 'reusable'}
+                    onValueChange={(selected) => setSingleUsePerClient(selected === 'single')}
+                  >
+                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="single">Uso único por cliente</SelectItem>
+                      <SelectItem value="reusable">Reutilizável até o vencimento</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-muted-foreground">
+                    {singleUsePerClient
+                      ? 'Cada cliente pode utilizar este cupom apenas uma vez.'
+                      : 'O cliente pode reutilizar o cupom em vários agendamentos até a expiração.'}
+                  </p>
                 </div>
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-2"><Label>Valor</Label><Input type="text" inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} /></div>
@@ -114,11 +176,15 @@ export function CouponsClient({ slug, proId, coupons, embedded = false }: { slug
         <div className="space-y-3">
           {(coupons ?? []).map((c: Cpn) => (
             <Card key={c.id}>
-              <CardContent className="flex items-center justify-between p-4">
+              <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex items-center gap-3">
                   <div className="rounded-lg bg-primary/10 p-2"><Tag className="h-4 w-4 text-primary" /></div>
                   <div>
-                    <p className="font-mono font-bold">{c.code}</p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="font-mono font-bold">{c.code}</p>
+                      <Badge variant="outline">{c.singleUsePerClient ? 'Uso único' : 'Reutilizável'}</Badge>
+                      {c.professionalName && <Badge variant="secondary">{c.professionalName}</Badge>}
+                    </div>
                     <p className="text-xs text-muted-foreground">
                       {c.type === 'PERCENT' ? `${c.value}%` : `R$ ${c.value.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} · {c.usedCount}/{c.maxUses ?? '∞'} usos
                       {c.validUntil && <> · Até <SafeDate date={c.validUntil} options={{ dateStyle: 'short' }} /></>}
@@ -126,6 +192,25 @@ export function CouponsClient({ slug, proId, coupons, embedded = false }: { slug
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
+                  <div className="min-w-0">
+                    <Select
+                      value={c.singleUsePerClient ? 'single' : 'reusable'}
+                      onValueChange={(selected) => updateUsagePolicy(c, selected === 'single')}
+                    >
+                      <SelectTrigger aria-label={`Regra de uso por cliente para ${c.code}`} className="w-full sm:w-48">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="single">Uso único por cliente</SelectItem>
+                        <SelectItem value="reusable">Reutilizável até o vencimento</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {c.singleUsePerClient
+                        ? 'Cada cliente pode utilizar este cupom apenas uma vez.'
+                        : 'O cliente pode reutilizar o cupom em vários agendamentos até a expiração.'}
+                    </p>
+                  </div>
                   <Badge variant={c.active ? 'default' : 'secondary'}>{c.active ? 'Ativo' : 'Inativo'}</Badge>
                   <Button size="sm" variant="outline" onClick={() => toggle(c)}>{c.active ? 'Desativar' : 'Ativar'}</Button>
                   <Button size="sm" variant="ghost" aria-label="Excluir cupom" onClick={() => remove(c)}><Trash2 className="h-4 w-4" /></Button>

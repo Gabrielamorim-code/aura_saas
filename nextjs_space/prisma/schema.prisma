@@ -189,6 +189,7 @@ model Coupon {
   code            String
   type            CouponType
   value           Float
+  singleUsePerClient Boolean @default(true)
   validUntil      DateTime?
   maxUses         Int?
   usedCount       Int        @default(0)

@@ -9,7 +9,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
   const { slug } = await params
   const tenant = await prisma.tenant.findUnique({ where: { slug } })
   if (!tenant) return NextResponse.json([])
-  const user = session.user as { role?: string; tenantSlug?: string; tenantId?: string; professionalId?: string }
+  const user = session.user as { id: string; role?: string; tenantSlug?: string; tenantId?: string; professionalId?: string }
   if (
     (user.role === 'CLIENT' && user.tenantId !== tenant.id) ||
     (user.role === 'ADMIN' && user.tenantSlug !== slug) ||
@@ -23,6 +23,15 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
     return NextResponse.json({ error: 'Não autorizado para este profissional' }, { status: 403 })
   }
   const proId = user.role === 'PROFESSIONAL' ? user.professionalId : requestedProId
+  const requestedClientId = searchParams.get('clientId')
+  const clientId = user.role === 'CLIENT' ? user.id : requestedClientId
+  if (clientId && user.role !== 'CLIENT') {
+    const client = await prisma.user.findFirst({
+      where: { id: clientId, tenantId: tenant.id, role: 'CLIENT' },
+      select: { id: true },
+    })
+    if (!client) return NextResponse.json({ error: 'Cliente não encontrado neste estabelecimento' }, { status: 404 })
+  }
   const code = searchParams.get('code')?.trim().toUpperCase()
   if (code) {
     const coupon = await prisma.coupon.findFirst({
@@ -36,6 +45,23 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
     })
     if (!coupon || (coupon.maxUses !== null && coupon.usedCount >= coupon.maxUses)) {
       return NextResponse.json({ error: 'Cupom inválido, expirado ou sem usos disponíveis' }, { status: 404 })
+    }
+    if (coupon.singleUsePerClient && clientId) {
+      const previousUse = await prisma.appointment.findFirst({
+        where: {
+          clientId,
+          tenantId: tenant.id,
+          couponId: coupon.id,
+          status: { not: 'CANCELLED' },
+        },
+        select: { id: true },
+      })
+      if (previousUse) {
+        return NextResponse.json(
+          { error: 'Este cupom é de uso único por cliente e já foi utilizado por você.' },
+          { status: 400 },
+        )
+      }
     }
     return NextResponse.json(coupon)
   }
@@ -59,7 +85,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
     ) {
       return NextResponse.json({ error: 'Não autorizado para este estabelecimento' }, { status: 403 })
     }
-    const { code, type, value, validUntil, maxUses, professionalId } = await request.json()
+    const { code, type, value, validUntil, maxUses, professionalId, singleUsePerClient } = await request.json()
+    const useOnce = singleUsePerClient !== undefined ? Boolean(singleUsePerClient) : true
     const parsedValue = Number(value)
     const parsedMaxUses = maxUses == null ? null : Number(maxUses)
     const parsedValidUntil = validUntil ? new Date(validUntil) : null
@@ -82,7 +109,16 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
       return NextResponse.json({ error: 'Não autorizado para este profissional' }, { status: 403 })
     }
     const coupon = await prisma.coupon.create({
-      data: { code: code.trim().toUpperCase(), type, value: parsedValue, validUntil: parsedValidUntil, maxUses: parsedMaxUses, professionalId, tenantId: tenant.id },
+      data: {
+        code: code.trim().toUpperCase(),
+        type,
+        value: parsedValue,
+        singleUsePerClient: useOnce,
+        validUntil: parsedValidUntil,
+        maxUses: parsedMaxUses,
+        professionalId,
+        tenantId: tenant.id,
+      },
     })
     return NextResponse.json(coupon)
   } catch (e: any) { console.error(e); return NextResponse.json({ error: 'Erro' }, { status: 500 }) }

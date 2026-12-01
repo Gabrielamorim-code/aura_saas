@@ -39,7 +39,7 @@ export default async function TenantAdminPage({ params }: { params: Promise<{ sl
   const weekStart = new Date(todayStart)
   weekStart.setDate(weekStart.getDate() - weekStart.getDay())
 
-  const [todayApptsCount, weekApptsCount, totalClientsCount, professionals, clients, appointments] =
+  const [todayApptsCount, weekApptsCount, totalClientsCount, professionals, clients, appointments, coupons] =
     await Promise.all([
       prisma.appointment.count({
         where: { tenantId: tenant.id, date: { gte: todayStart, lt: todayEnd } },
@@ -72,6 +72,11 @@ export default async function TenantAdminPage({ params }: { params: Promise<{ sl
           client: { select: { name: true, phone: true, email: true } },
           professional: { include: { user: { select: { name: true } } } },
         },
+      }),
+      prisma.coupon.findMany({
+        where: { tenantId: tenant.id },
+        orderBy: { createdAt: 'desc' },
+        include: { professional: { include: { user: { select: { name: true } } } } },
       }),
     ])
 
@@ -137,6 +142,23 @@ export default async function TenantAdminPage({ params }: { params: Promise<{ sl
         dayOfWeek: sch.dayOfWeek,
         startTime: sch.startTime,
         endTime: sch.endTime,
+      }))}
+      coupons={coupons.map((coupon) => ({
+        id: coupon.id,
+        code: coupon.code,
+        type: coupon.type,
+        value: coupon.value,
+        validUntil: coupon.validUntil?.toISOString() ?? null,
+        maxUses: coupon.maxUses,
+        usedCount: coupon.usedCount,
+        active: coupon.active,
+        singleUsePerClient: coupon.singleUsePerClient,
+        professionalId: coupon.professionalId,
+        professionalName: coupon.professional.user?.name ?? 'Profissional',
+      }))}
+      couponProfessionals={professionals.map((professional) => ({
+        id: professional.id,
+        name: professional.user?.name ?? 'Profissional',
       }))}
       inviteCoupons={(tenant.coupons || []).filter((coupon) => coupon.maxUses === null || coupon.usedCount < coupon.maxUses).map((coupon) => ({
         id: coupon.id,

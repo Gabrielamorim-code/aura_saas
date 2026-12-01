@@ -31,7 +31,8 @@ import {
   UserCheck,
   UserPlus2,
   Trash2,
-  Check
+  Check,
+  Tag
 } from 'lucide-react'
 import { signOut } from 'next-auth/react'
 import { toast } from 'sonner'
@@ -42,6 +43,7 @@ import { CalendarTimePicker } from '@/components/calendar-time-picker'
 import { ScheduleGrid } from '@/components/schedule-grid'
 import { parseDecimalInput } from '@/lib/number-format'
 import { InviteCoupon, InviteLinkDialog } from '@/components/invite-link-dialog'
+import { CouponsClient } from '../pro/coupons/coupons-client'
 
 interface ProRow {
   id: string
@@ -101,6 +103,20 @@ interface ScheduleRow {
   endTime: string
 }
 
+interface CouponRow {
+  id: string
+  code: string
+  type: string
+  value: number
+  validUntil: string | null
+  maxUses: number | null
+  usedCount: number
+  active: boolean
+  singleUsePerClient: boolean
+  professionalId: string
+  professionalName: string
+}
+
 export function TenantAdminDashboard({
   slug,
   tenantName,
@@ -115,6 +131,8 @@ export function TenantAdminDashboard({
   appointments,
   services,
   schedules,
+  coupons,
+  couponProfessionals,
   inviteCoupons,
 }: {
   slug: string
@@ -130,9 +148,11 @@ export function TenantAdminDashboard({
   appointments: ApptRow[]
   services: SvcRow[]
   schedules: ScheduleRow[]
+  coupons: CouponRow[]
+  couponProfessionals: { id: string; name: string }[]
   inviteCoupons: InviteCoupon[]
 }) {
-  const [activeTab, setActiveTab] = useState<'overview' | 'appts_today' | 'appts_week' | 'clients' | 'pros' | 'services' | 'schedules' | 'new_booking'>('overview')
+  const [activeTab, setActiveTab] = useState<'overview' | 'appts_today' | 'appts_week' | 'clients' | 'pros' | 'services' | 'schedules' | 'coupons' | 'new_booking'>('overview')
   const router = useRouter()
 
   // Filtros de busca
@@ -575,6 +595,13 @@ export function TenantAdminDashboard({
         >
           <Clock className="h-4 w-4" /> Horários de Funcionamento
         </Button>
+        <Button
+          variant={activeTab === 'coupons' ? 'secondary' : 'ghost'}
+          className="w-full justify-start gap-2"
+          onClick={() => setActiveTab('coupons')}
+        >
+          <Tag className="h-4 w-4" /> Cupons ({coupons.length})
+        </Button>
         <Link href={`/${slug}/admin/settings`}>
           <Button variant="ghost" className="w-full justify-start gap-2">
             <Settings className="h-4 w-4" /> Dados do Salão
@@ -692,12 +719,13 @@ export function TenantAdminDashboard({
                 <SelectItem value="pros">Profissionais</SelectItem>
                 <SelectItem value="services">Procedimentos</SelectItem>
                 <SelectItem value="schedules">Horários</SelectItem>
+                <SelectItem value="coupons">Cupons</SelectItem>
               </SelectContent>
             </Select>
           </div>
 
           {/* Desktop (>= 768px): Barra de abas horizontal */}
-          <TabsList className="hidden md:grid grid-cols-4 sm:grid-cols-7 w-full max-w-4xl">
+          <TabsList className="hidden md:grid grid-cols-4 sm:grid-cols-8 w-full max-w-4xl">
             <TabsTrigger value="overview">Visão Geral</TabsTrigger>
             <TabsTrigger value="appts_today">Hoje ({todayAppts.length})</TabsTrigger>
             <TabsTrigger value="appts_week">Agendamentos</TabsTrigger>
@@ -705,6 +733,7 @@ export function TenantAdminDashboard({
             <TabsTrigger value="pros">Profissionais</TabsTrigger>
             <TabsTrigger value="services">Procedimentos</TabsTrigger>
             <TabsTrigger value="schedules">Horários</TabsTrigger>
+            <TabsTrigger value="coupons">Cupons</TabsTrigger>
           </TabsList>
 
           {/* ABA 1: VISÃO GERAL + GRÁFICO DINÂMICO DE AGENDAMENTOS */}
@@ -1330,6 +1359,15 @@ export function TenantAdminDashboard({
                   : <p className="text-sm text-muted-foreground">Cadastre um profissional para configurar os horários.</p>}
               </CardContent>
             </Card>
+          </TabsContent>
+
+          <TabsContent value="coupons" className="pt-4">
+            <CouponsClient
+              slug={slug}
+              professionals={couponProfessionals}
+              coupons={coupons}
+              embedded
+            />
           </TabsContent>
 
           {/* ABA EXTRA: NOVO AGENDAMENTO RÁPIDO PELO ADMIN */}

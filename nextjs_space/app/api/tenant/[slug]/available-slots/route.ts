@@ -1,6 +1,7 @@
 export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
+import { getSaoPauloDateTime } from '@/lib/sao-paulo-time'
 
 function timeToMinutes(timeStr: string): number {
   const [h, m] = timeStr.split(':').map(Number)
@@ -27,9 +28,20 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
     return NextResponse.json({ error: 'professionalId e date são obrigatórios' }, { status: 400 })
   }
 
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+    return NextResponse.json({ error: 'Data inválida' }, { status: 400 })
+  }
+
   // Parse rigoroso da data YYYY-MM-DD sem shift de timezone
   const [y, m, d] = dateStr.split('-').map(Number)
-  const dayOfWeek = new Date(y, m - 1, d).getDay()
+  const parsedDate = new Date(Date.UTC(y, m - 1, d))
+  if (parsedDate.toISOString().slice(0, 10) !== dateStr) {
+    return NextResponse.json({ error: 'Data inválida' }, { status: 400 })
+  }
+  const saoPauloNow = getSaoPauloDateTime()
+  if (dateStr < saoPauloNow.date) return NextResponse.json([])
+  const isTodayInSaoPaulo = dateStr === saoPauloNow.date
+  const dayOfWeek = parsedDate.getUTCDay()
 
   // 1. Horário de funcionamento do profissional no dia
   const schedule = await prisma.schedule.findFirst({
@@ -96,6 +108,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
 
   for (let min = openMinutes; min + duration <= closeMinutes; min += step) {
     const slotTimeStr = minutesToTime(min)
+    if (isTodayInSaoPaulo && slotTimeStr <= saoPauloNow.time) continue
     const slotEndM = min + duration
 
     // Checar conflito com agendamentos existentes

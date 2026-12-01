@@ -17,6 +17,7 @@ import { toast } from 'sonner'
 import { useRouter } from 'next/navigation'
 import { SafeDate } from '@/components/safe-format'
 import Link from 'next/link'
+import { getSaoPauloDateTime } from '@/lib/sao-paulo-time'
 
 interface Appt { id: string; proName: string; serviceName: string; date: string; startTime: string; status?: string }
 interface Svc { id: string; name: string; duration: number; price: number }
@@ -38,7 +39,9 @@ export function ClientHome({ slug, tenantName, upcoming, past, lastProId, lastPr
   const [couponCode, setCouponCode] = useState('')
   const [appliedCoupon, setAppliedCoupon] = useState<AppliedCoupon | null>(null)
   const [couponLoading, setCouponLoading] = useState(false)
+  const [couponError, setCouponError] = useState<string | null>(null)
   const [notes, setNotes] = useState('')
+  const [today, setToday] = useState(() => getSaoPauloDateTime().date)
   const router = useRouter()
 
   const selectedPro = professionals?.find((p: Pro) => p.id === selPro)
@@ -56,6 +59,19 @@ export function ClientHome({ slug, tenantName, upcoming, past, lastProId, lastPr
     }
   }, [professionals, selectedPro])
 
+  useEffect(() => {
+    const updateToday = () => setToday(getSaoPauloDateTime().date)
+    const intervalId = window.setInterval(updateToday, 60_000)
+    return () => window.clearInterval(intervalId)
+  }, [])
+
+  useEffect(() => {
+    if (selDate && selDate < today) {
+      setSelDate('')
+      setSelTime('')
+    }
+  }, [selDate, today])
+
   const statusLabel: Record<string, string> = { PENDING: 'Pendente', CONFIRMED: 'Confirmado', IN_PROGRESS: 'Em atendimento', COMPLETED: 'Concluído', CANCELLED: 'Cancelado' }
 
   function startBooking(proId?: string) {
@@ -69,22 +85,29 @@ export function ClientHome({ slug, tenantName, upcoming, past, lastProId, lastPr
 
   async function applyCoupon() {
     if (!couponCode.trim() || !selectedPro) {
+      setCouponError('Informe um código de cupom')
       toast.error('Informe um código de cupom')
       return
     }
+    setCouponError(null)
     setCouponLoading(true)
     try {
       const response = await fetch(`/api/tenant/${slug}/coupons?code=${encodeURIComponent(couponCode.trim())}&professionalId=${selectedPro.id}`)
       const data = await response.json()
       if (!response.ok) {
         setAppliedCoupon(null)
-        toast.error(data?.error ?? 'Cupom inválido ou expirado')
+        const message = data?.error ?? 'Cupom inválido ou expirado'
+        setCouponError(message)
+        toast.error(message)
         return
       }
       setAppliedCoupon(data)
+      setCouponError(null)
       toast.success(`Cupom ${data.code} aplicado!`)
-    } catch {
-      toast.error('Não foi possível validar o cupom')
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Não foi possível validar o cupom'
+      setCouponError(message)
+      toast.error(message)
     } finally {
       setCouponLoading(false)
     }
@@ -113,7 +136,12 @@ export function ClientHome({ slug, tenantName, upcoming, past, lastProId, lastPr
         setNotes('')
         router.refresh()
       }
-      else { const d = await res.json(); toast.error(d?.error ?? 'Erro') }
+      else {
+        const d = await res.json()
+        const message = d?.error ?? 'Erro'
+        if (typeof message === 'string' && message.toLowerCase().includes('cupom')) setCouponError(message)
+        toast.error(message)
+      }
     } catch { toast.error('Erro ao agendar') } finally { setBooking(false) }
   }
 
@@ -201,7 +229,7 @@ export function ClientHome({ slug, tenantName, upcoming, past, lastProId, lastPr
             <CardContent className="space-y-3">
               <div className="space-y-2">
                 <Label>Trocar profissional</Label>
-                <Select value={selPro} onValueChange={(id) => { setSelPro(id); setSelService(''); setAppliedCoupon(null); setCouponCode('') }}>
+                <Select value={selPro} onValueChange={(id) => { setSelPro(id); setSelService(''); setAppliedCoupon(null); setCouponCode(''); setCouponError(null) }}>
                   <SelectTrigger><SelectValue placeholder="Selecione um profissional" /></SelectTrigger>
                   <SelectContent>
                     {professionals.map((professional) => <SelectItem key={professional.id} value={professional.id}>{professional.name}{professional.services.length ? '' : ' (sem serviços ativos)'}</SelectItem>)}
@@ -233,8 +261,8 @@ export function ClientHome({ slug, tenantName, upcoming, past, lastProId, lastPr
                 <Input
                   type="date"
                   value={selDate}
-                  min={new Date().toISOString().split('T')[0]}
-                  onChange={(e: any) => setSelDate(e.target.value)}
+                  min={today}
+                  onChange={(e) => { setSelDate(e.target.value); setSelTime('') }}
                 />
               </div>
 
@@ -276,9 +304,10 @@ export function ClientHome({ slug, tenantName, upcoming, past, lastProId, lastPr
               <div className="space-y-2">
                 <Label htmlFor="booking-coupon">Código do Cupom</Label>
                 <div className="flex gap-2">
-                  <Input id="booking-coupon" value={couponCode} onChange={(event) => { setCouponCode(event.target.value); setAppliedCoupon(null) }} placeholder="Ex.: BEMVINDA10" />
+                  <Input id="booking-coupon" value={couponCode} onChange={(event) => { setCouponCode(event.target.value); setAppliedCoupon(null); setCouponError(null) }} placeholder="Ex.: BEMVINDA10" />
                   <Button type="button" variant="outline" onClick={applyCoupon} disabled={couponLoading}>{couponLoading ? 'Validando...' : 'Aplicar'}</Button>
                 </div>
+                {couponError && <p className="text-sm text-destructive" role="alert">{couponError}</p>}
                 {appliedCoupon && <p className="text-sm text-green-700">Cupom {appliedCoupon.code} aplicado: desconto de R$ {discount.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}.</p>}
               </div>
               <div className="space-y-2">

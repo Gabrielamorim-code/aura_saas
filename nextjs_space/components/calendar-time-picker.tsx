@@ -3,8 +3,8 @@
 import { useState, useEffect } from 'react'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
 import { Clock, Calendar, Check, AlertCircle } from 'lucide-react'
+import { getSaoPauloDateTime } from '@/lib/sao-paulo-time'
 
 interface SchedulePickerProps {
   slug: string
@@ -13,6 +13,16 @@ interface SchedulePickerProps {
   selectedDate: string
   selectedTime: string
   onSelectTime: (time: string) => void
+}
+
+interface AvailableSlot {
+  time: string
+}
+
+interface AvailableSlotsResponse {
+  availableSlots?: unknown
+  openTime?: string
+  closeTime?: string
 }
 
 export function CalendarTimePicker({
@@ -27,9 +37,19 @@ export function CalendarTimePicker({
   const [availableSlots, setAvailableSlots] = useState<{ time: string }[]>([])
   const [openTime, setOpenTime] = useState('08:00')
   const [closeTime, setCloseTime] = useState('19:00')
+  const [saoPauloNow, setSaoPauloNow] = useState(() => getSaoPauloDateTime())
 
   useEffect(() => {
-    if (!professionalId || !selectedDate) return
+    const updateTime = () => setSaoPauloNow(getSaoPauloDateTime())
+    const intervalId = window.setInterval(updateTime, 1_000)
+    return () => window.clearInterval(intervalId)
+  }, [])
+
+  useEffect(() => {
+    if (!professionalId || !selectedDate) {
+      setAvailableSlots([])
+      return
+    }
 
     let isMounted = true
     setLoading(true)
@@ -38,23 +58,38 @@ export function CalendarTimePicker({
       `/api/tenant/${slug}/available-slots?professionalId=${professionalId}&date=${selectedDate}&duration=${durationMinutes}`
     )
       .then((res) => res.json())
-      .then((data) => {
+      .then((data: unknown) => {
         if (!isMounted) return
-        if (data.availableSlots) {
-          // EXCLUSIVIDADE: Os horários ocupados/agendados/bloqueados NÃO são exibidos na lista
-          setAvailableSlots(data.availableSlots)
-          setOpenTime(data.openTime)
-          setCloseTime(data.closeTime)
-
-          // Se o horário selecionado anteriormente colidiu ou não está mais livre, desmarca
-          const stillValid = data.availableSlots.some((s: any) => s.time === selectedTime)
-          if (!stillValid && selectedTime) {
-            onSelectTime('')
-          }
+        if (Array.isArray(data)) {
+          setAvailableSlots([])
+          onSelectTime('')
+          return
         }
+        if (!data || typeof data !== 'object') {
+          setAvailableSlots([])
+          return
+        }
+
+        const response = data as AvailableSlotsResponse
+        if (!Array.isArray(response.availableSlots)) {
+          setAvailableSlots([])
+          return
+        }
+
+        const slots = response.availableSlots.filter(
+          (slot): slot is AvailableSlot =>
+            typeof slot === 'object' &&
+            slot !== null &&
+            'time' in slot &&
+            typeof slot.time === 'string',
+        )
+        setAvailableSlots(slots)
+        if (typeof response.openTime === 'string') setOpenTime(response.openTime)
+        if (typeof response.closeTime === 'string') setCloseTime(response.closeTime)
       })
       .catch((err) => {
         console.error('Erro ao buscar horários disponíveis:', err)
+        if (isMounted) setAvailableSlots([])
       })
       .finally(() => {
         if (isMounted) setLoading(false)
@@ -63,7 +98,15 @@ export function CalendarTimePicker({
     return () => {
       isMounted = false
     }
-  }, [slug, professionalId, selectedDate, durationMinutes])
+  }, [slug, professionalId, selectedDate, durationMinutes, onSelectTime])
+
+  useEffect(() => {
+    if (!selectedTime) return
+    const dateIsPast = selectedDate < saoPauloNow.date
+    const timeIsPast = selectedDate === saoPauloNow.date && selectedTime <= saoPauloNow.time
+    const slotIsUnavailable = !availableSlots.some((slot) => slot.time === selectedTime)
+    if (dateIsPast || timeIsPast || slotIsUnavailable) onSelectTime('')
+  }, [availableSlots, onSelectTime, saoPauloNow, selectedDate, selectedTime])
 
   if (!selectedDate) {
     return (
@@ -73,10 +116,15 @@ export function CalendarTimePicker({
     )
   }
 
+  const visibleSlots = availableSlots.filter((slot) => (
+    selectedDate > saoPauloNow.date ||
+    (selectedDate === saoPauloNow.date && slot.time > saoPauloNow.time)
+  ))
+
   // Divisão por turnos da agenda (apenas os horários disponíveis e livres)
-  const morningSlots = availableSlots.filter((s) => s.time < '12:00')
-  const afternoonSlots = availableSlots.filter((s) => s.time >= '12:00' && s.time < '18:00')
-  const eveningSlots = availableSlots.filter((s) => s.time >= '18:00')
+  const morningSlots = visibleSlots.filter((s) => s.time < '12:00')
+  const afternoonSlots = visibleSlots.filter((s) => s.time >= '12:00' && s.time < '18:00')
+  const eveningSlots = visibleSlots.filter((s) => s.time >= '18:00')
 
   return (
     <div className="space-y-4">
@@ -94,7 +142,7 @@ export function CalendarTimePicker({
         <div className="p-10 text-center text-sm text-muted-foreground border rounded-lg animate-pulse">
           Consultando agenda e removendo horários ocupados...
         </div>
-      ) : availableSlots.length === 0 ? (
+      ) : visibleSlots.length === 0 ? (
         <div className="p-6 border border-destructive/30 rounded-lg bg-destructive/5 text-center space-y-1">
           <p className="text-sm font-medium text-destructive flex items-center justify-center gap-1.5">
             <AlertCircle className="h-4 w-4" /> Nenhum horário livre para este profissional nesta data.
