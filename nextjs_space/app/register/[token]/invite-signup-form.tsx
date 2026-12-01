@@ -11,7 +11,12 @@ import { Sparkles, Mail, Lock, User, Phone, CalendarDays } from 'lucide-react'
 import { toast } from 'sonner'
 import { motion } from 'framer-motion'
 
-export function InviteSignupForm({ tenantName, inviteToken }: { tenantName: string; inviteToken: string }) {
+export function InviteSignupForm({ tenantName, inviteToken, couponCode, couponDescription }: {
+  tenantName: string
+  inviteToken: string
+  couponCode: string | null
+  couponDescription: string | null
+}) {
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [phone, setPhone] = useState('')
@@ -55,6 +60,11 @@ export function InviteSignupForm({ tenantName, inviteToken }: { tenantName: stri
             <CardDescription>Preencha seus dados</CardDescription>
           </CardHeader>
           <CardContent>
+            {couponCode && couponDescription && (
+              <div className="mb-4 rounded-md border border-primary/30 bg-primary/5 p-3 text-sm">
+                Convite com cupom <strong>{couponCode}</strong>: {couponDescription}.
+              </div>
+            )}
             <form onSubmit={handleSubmit} className="space-y-4">
               <div className="space-y-2">
                 <Label>Nome completo</Label>

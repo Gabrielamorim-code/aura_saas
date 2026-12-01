@@ -9,7 +9,7 @@ import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { PageHeader } from '@/components/layouts/page-header'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Plus, Tag, ArrowLeft } from 'lucide-react'
+import { Plus, Tag, ArrowLeft, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
@@ -17,7 +17,7 @@ import { SafeDate } from '@/components/safe-format'
 
 interface Cpn { id: string; code: string; type: string; value: number; validUntil: string | null; maxUses: number | null; usedCount: number; active: boolean }
 
-export function CouponsClient({ slug, proId, coupons }: { slug: string; proId: string; coupons: Cpn[] }) {
+export function CouponsClient({ slug, proId, coupons, embedded = false }: { slug: string; proId: string; coupons: Cpn[]; embedded?: boolean }) {
   const [show, setShow] = useState(false)
   const [code, setCode] = useState('')
   const [type, setType] = useState('PERCENT')
@@ -40,14 +40,44 @@ export function CouponsClient({ slug, proId, coupons }: { slug: string; proId: s
     } catch { toast.error('Erro') } finally { setCreating(false) }
   }
 
+  async function toggle(coupon: Cpn) {
+    try {
+      const response = await fetch(`/api/tenant/${slug}/coupons/${coupon.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ active: !coupon.active }),
+      })
+      if (!response.ok) { toast.error('Não foi possível alterar o cupom'); return }
+      toast.success(coupon.active ? 'Cupom desativado' : 'Cupom ativado')
+      router.refresh()
+    } catch {
+      toast.error('Não foi possível alterar o cupom')
+    }
+  }
+
+  async function remove(coupon: Cpn) {
+    try {
+      const response = await fetch(`/api/tenant/${slug}/coupons/${coupon.id}`, { method: 'DELETE' })
+      if (!response.ok) {
+        const data = await response.json()
+        toast.error(data?.error ?? 'Não foi possível excluir o cupom')
+        return
+      }
+      toast.success('Cupom excluído')
+      router.refresh()
+    } catch {
+      toast.error('Não foi possível excluir o cupom')
+    }
+  }
+
   return (
-    <div className="min-h-screen bg-background p-4 md:p-8">
+    <div className={embedded ? 'space-y-6' : 'min-h-screen bg-background p-4 md:p-8'}>
       <div className="mx-auto max-w-3xl space-y-6">
-        <Link href={`/${slug}/pro`}><Button variant="ghost" size="sm" className="gap-1"><ArrowLeft className="h-4 w-4" /> Voltar</Button></Link>
+        {!embedded && <Link href={`/${slug}/pro`}><Button variant="ghost" size="sm" className="gap-1"><ArrowLeft className="h-4 w-4" /> Voltar</Button></Link>}
         <PageHeader title="Cupons de Desconto" description="Crie e gerencie seus cupons" actions={
           <Dialog open={show} onOpenChange={setShow}>
             <DialogTrigger asChild><Button size="sm" className="gap-1"><Plus className="h-4 w-4" /> Novo Cupom</Button></DialogTrigger>
-            <DialogContent>
+            <DialogContent className="max-h-[90vh] overflow-y-auto">
               <DialogHeader><DialogTitle>Criar Cupom</DialogTitle></DialogHeader>
               <div className="space-y-4 pt-2">
                 <div className="space-y-2"><Label>Código</Label><Input value={code} onChange={(e: any) => setCode(e.target.value)} placeholder="BEMVINDA10" /></div>
@@ -80,12 +110,16 @@ export function CouponsClient({ slug, proId, coupons }: { slug: string; proId: s
                   <div>
                     <p className="font-mono font-bold">{c.code}</p>
                     <p className="text-xs text-muted-foreground">
-                      {c.type === 'PERCENT' ? `${c.value}%` : `R$ ${c.value?.toFixed?.(2)}`} · {c.usedCount}/{c.maxUses ?? '∞'} usos
+                      {c.type === 'PERCENT' ? `${c.value}%` : `R$ ${c.value.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} · {c.usedCount}/{c.maxUses ?? '∞'} usos
                       {c.validUntil && <> · Até <SafeDate date={c.validUntil} options={{ dateStyle: 'short' }} /></>}
                     </p>
                   </div>
                 </div>
-                <Badge variant={c.active ? 'default' : 'secondary'}>{c.active ? 'Ativo' : 'Inativo'}</Badge>
+                <div className="flex items-center gap-2">
+                  <Badge variant={c.active ? 'default' : 'secondary'}>{c.active ? 'Ativo' : 'Inativo'}</Badge>
+                  <Button size="sm" variant="outline" onClick={() => toggle(c)}>{c.active ? 'Desativar' : 'Ativar'}</Button>
+                  <Button size="sm" variant="ghost" aria-label="Excluir cupom" onClick={() => remove(c)}><Trash2 className="h-4 w-4" /></Button>
+                </div>
               </CardContent>
             </Card>
           ))}

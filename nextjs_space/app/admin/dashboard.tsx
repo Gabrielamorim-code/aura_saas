@@ -157,6 +157,7 @@ export function SuperAdminDashboard({
       setShowCreate(false)
       setNewName('')
       setNewSlug('')
+      setActiveTab('overview')
       router.refresh()
     } catch {
       toast.error('Erro ao criar')
@@ -196,6 +197,7 @@ export function SuperAdminDashboard({
       }
       toast.success('Dados do salão atualizados com sucesso!')
       setEditingTenant(null)
+      setActiveTab('overview')
       router.refresh()
     } catch {
       toast.error('Erro ao atualizar salão')
@@ -654,7 +656,7 @@ export function SuperAdminDashboard({
                             <td className="p-3">
                               <SafeDate date={a.date} options={{ dateStyle: 'short' }} /> às {a.startTime}
                             </td>
-                            <td className="p-3 font-medium">R$ {a.price.toFixed(2)}</td>
+                            <td className="p-3 font-medium">R$ {a.price.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                             <td className="p-3">
                               <Badge variant="secondary">
                                 {statusLabel[a.status] || a.status}

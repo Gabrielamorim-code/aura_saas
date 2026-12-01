@@ -29,7 +29,7 @@ export function SettingsForm({ slug, name: initName, phone: initPhone, address: 
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name, phone, address, inactivityDays: days }),
       })
-      if (res.ok) { toast.success('Configurações salvas!'); router.refresh() }
+      if (res.ok) { toast.success('Configurações salvas!'); router.push(`/${slug}/admin`); router.refresh() }
       else toast.error('Erro ao salvar')
     } catch { toast.error('Erro') } finally { setSaving(false) }
   }

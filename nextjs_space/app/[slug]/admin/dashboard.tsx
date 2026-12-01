@@ -20,8 +20,6 @@ import {
   Settings,
   Sparkles,
   LogOut,
-  Link2,
-  Copy,
   Scissors,
   Clock,
   Plus,
@@ -41,6 +39,8 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { SafeDate } from '@/components/safe-format'
 import { CalendarTimePicker } from '@/components/calendar-time-picker'
+import { ScheduleGrid } from '@/components/schedule-grid'
+import { InviteCoupon, InviteLinkDialog } from '@/components/invite-link-dialog'
 
 interface ProRow {
   id: string
@@ -100,8 +100,6 @@ interface ScheduleRow {
   endTime: string
 }
 
-const dayNames = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado']
-
 export function TenantAdminDashboard({
   slug,
   tenantName,
@@ -116,6 +114,7 @@ export function TenantAdminDashboard({
   appointments,
   services,
   schedules,
+  inviteCoupons,
 }: {
   slug: string
   tenantName: string
@@ -130,10 +129,9 @@ export function TenantAdminDashboard({
   appointments: ApptRow[]
   services: SvcRow[]
   schedules: ScheduleRow[]
+  inviteCoupons: InviteCoupon[]
 }) {
   const [activeTab, setActiveTab] = useState<'overview' | 'appts_today' | 'appts_week' | 'clients' | 'pros' | 'services' | 'schedules' | 'new_booking'>('overview')
-  const [inviteLink, setInviteLink] = useState('')
-  const [generating, setGenerating] = useState(false)
   const router = useRouter()
 
   // Filtros de busca
@@ -156,8 +154,8 @@ export function TenantAdminDashboard({
   const [showServiceForm, setShowServiceForm] = useState(false)
   const [serviceName, setServiceName] = useState('')
   const [serviceDesc, setServiceDesc] = useState('')
-  const [serviceDuration, setServiceDuration] = useState(45)
-  const [servicePrice, setServicePrice] = useState(60)
+  const [serviceDuration, setServiceDuration] = useState('45')
+  const [servicePrice, setServicePrice] = useState('60,00')
   const [serviceProId, setServiceProId] = useState(professionals[0]?.id || '')
   const [creatingService, setCreatingService] = useState(false)
 
@@ -168,12 +166,7 @@ export function TenantAdminDashboard({
   const [clientPrimaryProId, setClientPrimaryProId] = useState<string>('none')
   const [creatingClient, setCreatingClient] = useState(false)
 
-  const [showScheduleForm, setShowScheduleForm] = useState(false)
   const [scheduleProId, setScheduleProId] = useState(professionals[0]?.id || '')
-  const [scheduleDay, setScheduleDay] = useState(1)
-  const [scheduleStart, setScheduleStart] = useState('09:00')
-  const [scheduleEnd, setScheduleEnd] = useState('18:00')
-  const [creatingSchedule, setCreatingSchedule] = useState(false)
 
   // Modais de Edição de Registros
   const [editingClient, setEditingClient] = useState<ClientRow | null>(null)
@@ -193,8 +186,8 @@ export function TenantAdminDashboard({
   const [editingService, setEditingService] = useState<SvcRow | null>(null)
   const [editServiceName, setEditServiceName] = useState('')
   const [editServiceDesc, setEditServiceDesc] = useState('')
-  const [editServiceDuration, setEditServiceDuration] = useState(45)
-  const [editServicePrice, setEditServicePrice] = useState(60)
+  const [editServiceDuration, setEditServiceDuration] = useState('45')
+  const [editServicePrice, setEditServicePrice] = useState('60,00')
   const [editServiceProId, setEditServiceProId] = useState('')
   const [savingService, setSavingService] = useState(false)
 
@@ -261,21 +254,6 @@ export function TenantAdminDashboard({
       byPro,
     }
   }, [appointments, chartPeriod, chartProFilter, todayStr, professionals])
-
-  async function generateInvite() {
-    setGenerating(true)
-    try {
-      const res = await fetch(`/api/tenant/${slug}/invite`, { method: 'POST' })
-      const data = await res.json()
-      const link = `${window.location.origin}/register/${data?.token ?? ''}`
-      setInviteLink(link)
-      toast.success('Link gerado!')
-    } catch {
-      toast.error('Erro ao gerar link')
-    } finally {
-      setGenerating(false)
-    }
-  }
 
   // --- Handlers de Ações de Clientes ---
   function openEditClientModal(client: ClientRow) {
@@ -428,8 +406,8 @@ export function TenantAdminDashboard({
     setEditingService(svc)
     setEditServiceName(svc.name)
     setEditServiceDesc(svc.description || '')
-    setEditServiceDuration(svc.duration || 45)
-    setEditServicePrice(svc.price || 0)
+    setEditServiceDuration(String(svc.duration || 45))
+    setEditServicePrice((svc.price || 0).toFixed(2).replace('.', ','))
     setEditServiceProId(svc.professionalId)
   }
 
@@ -444,7 +422,7 @@ export function TenantAdminDashboard({
           name: editServiceName,
           description: editServiceDesc,
           duration: Number(editServiceDuration),
-          price: Number(editServicePrice),
+          price: Number.parseFloat(editServicePrice.replace(/\./g, '').replace(',', '.')),
           professionalId: editServiceProId,
         }),
       })
@@ -476,7 +454,7 @@ export function TenantAdminDashboard({
           name: serviceName,
           description: serviceDesc,
           duration: Number(serviceDuration),
-          price: Number(servicePrice),
+          price: Number.parseFloat(servicePrice.replace(/\./g, '').replace(',', '.')),
           professionalId: serviceProId,
         }),
       })
@@ -494,38 +472,6 @@ export function TenantAdminDashboard({
       toast.error('Erro ao cadastrar')
     } finally {
       setCreatingService(false)
-    }
-  }
-
-  async function saveSchedule() {
-    if (!scheduleProId || !scheduleStart || !scheduleEnd) {
-      toast.error('Preencha todos os campos do horário')
-      return
-    }
-    setCreatingSchedule(true)
-    try {
-      const res = await fetch(`/api/tenant/${slug}/schedules`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          professionalId: scheduleProId,
-          dayOfWeek: Number(scheduleDay),
-          startTime: scheduleStart,
-          endTime: scheduleEnd,
-        }),
-      })
-      if (!res.ok) {
-        const d = await res.json()
-        toast.error(d?.error ?? 'Erro ao salvar horário')
-        return
-      }
-      toast.success('Horário de funcionamento atualizado!')
-      setShowScheduleForm(false)
-      router.refresh()
-    } catch {
-      toast.error('Erro ao salvar')
-    } finally {
-      setCreatingSchedule(false)
     }
   }
 
@@ -838,32 +784,13 @@ export function TenantAdminDashboard({
             <div className="grid gap-6 md:grid-cols-2">
               <Card>
                 <CardHeader>
-                  <CardTitle className="flex items-center gap-2">
-                    <Link2 className="h-5 w-5 text-primary" /> Link de Convite de Clientes
-                  </CardTitle>
+                  <CardTitle>Link de Convite de Clientes</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-3">
                   <p className="text-sm text-muted-foreground">
                     Envie este link para novos clientes se cadastrarem diretamente na sua unidade.
                   </p>
-                  <div className="flex gap-2">
-                    <Button onClick={generateInvite} disabled={generating} size="sm">
-                      {generating ? 'Gerando...' : 'Gerar Link'}
-                    </Button>
-                    {inviteLink && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => {
-                          navigator?.clipboard?.writeText?.(inviteLink)
-                          toast.success('Link copiado com sucesso!')
-                        }}
-                      >
-                        <Copy className="mr-1 h-3 w-3" /> Copiar
-                      </Button>
-                    )}
-                  </div>
-                  {inviteLink && <Input readOnly value={inviteLink} className="text-xs" />}
+                  <InviteLinkDialog slug={slug} coupons={inviteCoupons} />
                 </CardContent>
               </Card>
 
@@ -880,7 +807,7 @@ export function TenantAdminDashboard({
                         <span className="font-medium">{s.name}</span>
                         <span className="text-xs text-muted-foreground block">{s.duration} min · {s.professionalName}</span>
                       </div>
-                      <span className="font-semibold text-primary">R$ {s.price.toFixed(2)}</span>
+                      <span className="font-semibold text-primary">R$ {s.price.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                     </div>
                   ))}
                   {services.length === 0 && <p className="text-sm text-muted-foreground">Nenhum procedimento cadastrado.</p>}
@@ -931,7 +858,7 @@ export function TenantAdminDashboard({
                             <td className="p-3">{a.proName}</td>
                             <td className="p-3">{a.serviceName}</td>
                             <td className="p-3">{a.duration} min</td>
-                            <td className="p-3 font-medium">R$ {a.price.toFixed(2)}</td>
+                            <td className="p-3 font-medium">R$ {a.price.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                             <td className="p-3">
                               <Badge variant={a.status === 'CONFIRMED' ? 'default' : 'secondary'}>
                                 {a.status}
@@ -1004,7 +931,7 @@ export function TenantAdminDashboard({
                             <td className="p-3">{a.proName}</td>
                             <td className="p-3">{a.serviceName}</td>
                             <td className="p-3">{a.duration} min</td>
-                            <td className="p-3 font-medium">R$ {a.price.toFixed(2)}</td>
+                            <td className="p-3 font-medium">R$ {a.price.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                             <td className="p-3">
                               <Badge variant={a.status === 'CONFIRMED' ? 'default' : 'secondary'}>
                                 {a.status}
@@ -1043,7 +970,7 @@ export function TenantAdminDashboard({
                         <Plus className="h-4 w-4" /> Novo Cliente
                       </Button>
                     </DialogTrigger>
-                    <DialogContent>
+                    <DialogContent className="max-h-[90vh] overflow-y-auto">
                       <DialogHeader>
                         <DialogTitle>Cadastrar Novo Cliente</DialogTitle>
                       </DialogHeader>
@@ -1155,7 +1082,7 @@ export function TenantAdminDashboard({
                       <UserPlus className="h-4 w-4" /> Novo Profissional
                     </Button>
                   </DialogTrigger>
-                  <DialogContent>
+                  <DialogContent className="max-h-[90vh] overflow-y-auto">
                     <DialogHeader>
                       <DialogTitle>Adicionar Profissional à Equipe</DialogTitle>
                     </DialogHeader>
@@ -1251,7 +1178,7 @@ export function TenantAdminDashboard({
                         <Plus className="h-4 w-4" /> Novo Procedimento
                       </Button>
                     </DialogTrigger>
-                    <DialogContent>
+                    <DialogContent className="max-h-[90vh] overflow-y-auto">
                       <DialogHeader>
                         <DialogTitle>Cadastrar Procedimento / Serviço</DialogTitle>
                       </DialogHeader>
@@ -1295,25 +1222,14 @@ export function TenantAdminDashboard({
                             <Label className="text-primary font-semibold">
                               ⏱️ Duração / Tempo de Reserva (minutos)
                             </Label>
-                            <Input
-                              type="number"
-                              min={5}
-                              step={5}
-                              value={serviceDuration}
-                              onChange={(e) => setServiceDuration(Number(e.target.value))}
-                            />
+                            <Input type="text" inputMode="numeric" value={serviceDuration} onChange={(e) => setServiceDuration(e.target.value)} />
                             <span className="text-[11px] text-muted-foreground block">
                               Bloqueia este tempo na agenda do profissional ao agendar
                             </span>
                           </div>
                           <div className="space-y-2">
                             <Label>Preço (R$)</Label>
-                            <Input
-                              type="number"
-                              step="0.01"
-                              value={servicePrice}
-                              onChange={(e) => setServicePrice(Number(e.target.value))}
-                            />
+                            <Input type="text" inputMode="decimal" value={servicePrice} onChange={(e) => setServicePrice(e.target.value)} />
                           </div>
                         </div>
 
@@ -1355,7 +1271,7 @@ export function TenantAdminDashboard({
                             <td className="p-3 font-semibold text-primary">
                               ⏱️ {s.duration} minutos
                             </td>
-                            <td className="p-3 font-medium">R$ {s.price.toFixed(2)}</td>
+                            <td className="p-3 font-medium">R$ {s.price.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                             <td className="p-3">
                               <Badge variant={s.active ? 'default' : 'secondary'}>
                                 {s.active ? 'Ativo' : 'Inativo'}
@@ -1383,112 +1299,24 @@ export function TenantAdminDashboard({
           {/* ABA 7: HORÁRIOS DE FUNCIONAMENTO */}
           <TabsContent value="schedules" className="space-y-4 pt-4">
             <Card>
-              <CardHeader className="flex flex-row items-center justify-between">
+              <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <CardTitle>Horários de Funcionamento por Profissional</CardTitle>
                   <CardDescription>
-                    Defina os horários de início e término dos atendimentos para cada dia da semana
+                    Edite a grade semanal individual de cada profissional
                   </CardDescription>
                 </div>
-                <Dialog open={showScheduleForm} onOpenChange={setShowScheduleForm}>
-                  <DialogTrigger asChild>
-                    <Button size="sm" className="gap-1">
-                      <Plus className="h-4 w-4" /> Configurar Horário
-                    </Button>
-                  </DialogTrigger>
-                  <DialogContent>
-                    <DialogHeader>
-                      <DialogTitle>Definir Horário de Atendimento</DialogTitle>
-                    </DialogHeader>
-                    <div className="space-y-4 pt-2">
-                      <div className="space-y-2">
-                        <Label>Profissional</Label>
-                        <Select value={scheduleProId} onValueChange={setScheduleProId}>
-                          <SelectTrigger>
-                            <SelectValue placeholder="Selecione o profissional" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {professionals.map((p) => (
-                              <SelectItem key={p.id} value={p.id}>
-                                {p.name}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      </div>
-
-                      <div className="space-y-2">
-                        <Label>Dia da Semana</Label>
-                        <Select value={String(scheduleDay)} onValueChange={(v) => setScheduleDay(Number(v))}>
-                          <SelectTrigger>
-                            <SelectValue placeholder="Dia da semana" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {dayNames.map((name, idx) => (
-                              <SelectItem key={idx} value={String(idx)}>
-                                {name}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-4">
-                        <div className="space-y-2">
-                          <Label>Início (Abertura)</Label>
-                          <Input
-                            type="time"
-                            value={scheduleStart}
-                            onChange={(e) => setScheduleStart(e.target.value)}
-                          />
-                        </div>
-                        <div className="space-y-2">
-                          <Label>Término (Fechamento)</Label>
-                          <Input
-                            type="time"
-                            value={scheduleEnd}
-                            onChange={(e) => setScheduleEnd(e.target.value)}
-                          />
-                        </div>
-                      </div>
-
-                      <Button className="w-full" onClick={saveSchedule} disabled={creatingSchedule}>
-                        {creatingSchedule ? 'Salvando...' : 'Salvar Horário'}
-                      </Button>
-                    </div>
-                  </DialogContent>
-                </Dialog>
+                <Select value={scheduleProId} onValueChange={setScheduleProId}>
+                  <SelectTrigger className="w-full sm:w-64"><SelectValue placeholder="Selecione o profissional" /></SelectTrigger>
+                  <SelectContent>
+                    {professionals.map((professional) => <SelectItem key={professional.id} value={professional.id}>{professional.name}</SelectItem>)}
+                  </SelectContent>
+                </Select>
               </CardHeader>
               <CardContent>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-sm">
-                    <thead className="border-b bg-muted/50 text-muted-foreground">
-                      <tr>
-                        <th className="p-3">Profissional</th>
-                        <th className="p-3">Dia da Semana</th>
-                        <th className="p-3">Horário de Início</th>
-                        <th className="p-3">Horário de Término</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y">
-                      {schedules.map((s) => (
-                        <tr key={s.id} className="hover:bg-muted/30">
-                          <td className="p-3 font-medium">{s.professionalName}</td>
-                          <td className="p-3 font-semibold text-primary">{dayNames[s.dayOfWeek]}</td>
-                          <td className="p-3">{s.startTime}</td>
-                          <td className="p-3">{s.endTime}</td>
-                        </tr>
-                      ))}
-                      {schedules.length === 0 && (
-                        <tr>
-                          <td colSpan={4} className="p-4 text-center text-muted-foreground">
-                            Nenhum horário cadastrado. Clique em &quot;Configurar Horário&quot; acima.
-                          </td>
-                        </tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
+                {scheduleProId
+                  ? <ScheduleGrid slug={slug} professionalId={scheduleProId} schedules={schedules.filter((schedule) => schedule.professionalId === scheduleProId)} />
+                  : <p className="text-sm text-muted-foreground">Cadastre um profissional para configurar os horários.</p>}
               </CardContent>
             </Card>
           </TabsContent>
@@ -1548,7 +1376,7 @@ export function TenantAdminDashboard({
                         .filter((s) => !bookProId || s.professionalId === bookProId)
                         .map((s) => (
                           <SelectItem key={s.id} value={s.id}>
-                            {s.name} ({s.duration} min - R$ {s.price.toFixed(2)})
+                            {s.name} ({s.duration} min - R$ {s.price.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })})
                           </SelectItem>
                         ))}
                     </SelectContent>
@@ -1590,7 +1418,7 @@ export function TenantAdminDashboard({
 
         {/* MODAL 1: EDITAR CLIENTE (COM VÍNCULO AO PROFISSIONAL) */}
         <Dialog open={!!editingClient} onOpenChange={(open) => !open && setEditingClient(null)}>
-          <DialogContent>
+          <DialogContent className="max-h-[90vh] overflow-y-auto">
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2">
                 <Edit className="h-5 w-5 text-primary" /> Editar Cadastro do Cliente
@@ -1640,7 +1468,7 @@ export function TenantAdminDashboard({
 
         {/* MODAL 2: EDITAR PROFISSIONAL */}
         <Dialog open={!!editingPro} onOpenChange={(open) => !open && setEditingPro(null)}>
-          <DialogContent>
+          <DialogContent className="max-h-[90vh] overflow-y-auto">
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2">
                 <Edit className="h-5 w-5 text-primary" /> Editar Cadastro do Profissional
@@ -1683,7 +1511,7 @@ export function TenantAdminDashboard({
 
         {/* MODAL 3: EDITAR PROCEDIMENTO / SERVIÇO */}
         <Dialog open={!!editingService} onOpenChange={(open) => !open && setEditingService(null)}>
-          <DialogContent>
+          <DialogContent className="max-h-[90vh] overflow-y-auto">
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2">
                 <Edit className="h-5 w-5 text-primary" /> Editar Procedimento
@@ -1716,22 +1544,11 @@ export function TenantAdminDashboard({
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label className="text-primary font-semibold">⏱️ Duração (minutos)</Label>
-                  <Input
-                    type="number"
-                    min={5}
-                    step={5}
-                    value={editServiceDuration}
-                    onChange={(e) => setEditServiceDuration(Number(e.target.value))}
-                  />
+                  <Input type="text" inputMode="numeric" value={editServiceDuration} onChange={(e) => setEditServiceDuration(e.target.value)} />
                 </div>
                 <div className="space-y-2">
                   <Label>Preço (R$)</Label>
-                  <Input
-                    type="number"
-                    step="0.01"
-                    value={editServicePrice}
-                    onChange={(e) => setEditServicePrice(Number(e.target.value))}
-                  />
+                  <Input type="text" inputMode="decimal" value={editServicePrice} onChange={(e) => setEditServicePrice(e.target.value)} />
                 </div>
               </div>
               <div className="pt-2 flex justify-end gap-2">

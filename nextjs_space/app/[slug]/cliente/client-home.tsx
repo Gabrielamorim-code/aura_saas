@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -21,26 +21,73 @@ import Link from 'next/link'
 interface Appt { id: string; proName: string; serviceName: string; date: string; startTime: string; status?: string }
 interface Svc { id: string; name: string; duration: number; price: number }
 interface Pro { id: string; name: string; services: Svc[] }
+interface AppliedCoupon { id: string; code: string; type: 'PERCENT' | 'FIXED'; value: number }
 
 export function ClientHome({ slug, tenantName, upcoming, past, lastProId, lastProName, professionals }: {
   slug: string; tenantName: string; upcoming: Appt[]; past: Appt[]; lastProId: string | null; lastProName: string | null; professionals: Pro[]
 }) {
   const [step, setStep] = useState<'idle' | 'pro' | 'service' | 'date' | 'confirm'>('idle')
-  const [selPro, setSelPro] = useState<string>(lastProId ?? '')
+  const [selPro, setSelPro] = useState<string>(() => {
+    const remembered = professionals.find((professional) => professional.id === lastProId && professional.services.length > 0)
+    return remembered?.id ?? professionals.find((professional) => professional.services.length > 0)?.id ?? ''
+  })
   const [selService, setSelService] = useState('')
   const [selDate, setSelDate] = useState('')
   const [selTime, setSelTime] = useState('')
   const [booking, setBooking] = useState(false)
+  const [couponCode, setCouponCode] = useState('')
+  const [appliedCoupon, setAppliedCoupon] = useState<AppliedCoupon | null>(null)
+  const [couponLoading, setCouponLoading] = useState(false)
+  const [notes, setNotes] = useState('')
   const router = useRouter()
 
   const selectedPro = professionals?.find((p: Pro) => p.id === selPro)
   const selectedService = selectedPro?.services?.find((s: Svc) => s.id === selService)
+  const discount = selectedService && appliedCoupon
+    ? Math.min(selectedService.price, appliedCoupon.type === 'PERCENT' ? selectedService.price * appliedCoupon.value / 100 : appliedCoupon.value)
+    : 0
+  const finalPrice = Math.max(0, (selectedService?.price ?? 0) - discount)
 
-  const statusLabel: Record<string, string> = { PENDING: 'Pendente', CONFIRMED: 'Confirmado' }
+  useEffect(() => {
+    if (!selectedPro || selectedPro.services.length === 0) {
+      const firstWithServices = professionals.find((professional) => professional.services.length > 0)
+      setSelPro(firstWithServices?.id ?? '')
+      setSelService('')
+    }
+  }, [professionals, selectedPro])
+
+  const statusLabel: Record<string, string> = { PENDING: 'Pendente', CONFIRMED: 'Confirmado', IN_PROGRESS: 'Em atendimento', COMPLETED: 'Concluído', CANCELLED: 'Cancelado' }
 
   function startBooking(proId?: string) {
-    if (proId) { setSelPro(proId); setStep('service') }
-    else setStep('pro')
+    if (proId && professionals.some((professional) => professional.id === proId && professional.services.length > 0)) {
+      setSelPro(proId)
+      setStep('service')
+    } else {
+      setStep('pro')
+    }
+  }
+
+  async function applyCoupon() {
+    if (!couponCode.trim() || !selectedPro) {
+      toast.error('Informe um código de cupom')
+      return
+    }
+    setCouponLoading(true)
+    try {
+      const response = await fetch(`/api/tenant/${slug}/coupons?code=${encodeURIComponent(couponCode.trim())}&professionalId=${selectedPro.id}`)
+      const data = await response.json()
+      if (!response.ok) {
+        setAppliedCoupon(null)
+        toast.error(data?.error ?? 'Cupom inválido ou expirado')
+        return
+      }
+      setAppliedCoupon(data)
+      toast.success(`Cupom ${data.code} aplicado!`)
+    } catch {
+      toast.error('Não foi possível validar o cupom')
+    } finally {
+      setCouponLoading(false)
+    }
   }
 
   async function confirmBooking() {
@@ -49,19 +96,38 @@ export function ClientHome({ slug, tenantName, upcoming, past, lastProId, lastPr
     try {
       const res = await fetch(`/api/tenant/${slug}/appointments`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ professionalId: selPro, serviceId: selService, date: selDate, startTime: selTime }),
+        body: JSON.stringify({
+          professionalId: selPro,
+          serviceId: selService,
+          date: selDate,
+          startTime: selTime,
+          couponId: appliedCoupon?.id,
+          notes: notes.trim() || undefined,
+        }),
       })
-      if (res.ok) { toast.success('Agendamento realizado!'); setStep('idle'); router.refresh() }
+      if (res.ok) {
+        toast.success('Agendamento enviado! Aguarde a confirmação do profissional.')
+        setStep('idle')
+        setCouponCode('')
+        setAppliedCoupon(null)
+        setNotes('')
+        router.refresh()
+      }
       else { const d = await res.json(); toast.error(d?.error ?? 'Erro') }
     } catch { toast.error('Erro ao agendar') } finally { setBooking(false) }
   }
 
   async function cancelAppt(id: string) {
     try {
-      await fetch(`/api/tenant/${slug}/appointments/${id}`, {
+      const response = await fetch(`/api/tenant/${slug}/appointments/${id}`, {
         method: 'PATCH', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status: 'CANCELLED' }),
       })
+      if (!response.ok) {
+        const data = await response.json()
+        toast.error(data?.error ?? 'Não foi possível cancelar o agendamento')
+        return
+      }
       toast.success('Agendamento cancelado')
       router.refresh()
     } catch { toast.error('Erro') }
@@ -94,15 +160,18 @@ export function ClientHome({ slug, tenantName, upcoming, past, lastProId, lastPr
               <CardContent className="p-6 space-y-4">
                 <h3 className="font-display text-xl font-bold">Agendar Horário</h3>
                 <div className="flex flex-wrap gap-3">
-                  {lastProId && lastProName && (
+                  {lastProId && lastProName && professionals.some((professional) => professional.id === lastProId && professional.services.length > 0) && (
                     <Button onClick={() => startBooking(lastProId)} className="gap-2">
                       <Star className="h-4 w-4" /> Agendar com {lastProName}
                     </Button>
                   )}
-                  <Button variant="outline" onClick={() => startBooking()} className="gap-2">
+                  <Button variant="outline" onClick={() => startBooking()} className="gap-2" disabled={!professionals.some((professional) => professional.services.length > 0)}>
                     <Scissors className="h-4 w-4" /> Escolher profissional
                   </Button>
                 </div>
+                {!professionals.some((professional) => professional.services.length > 0) && (
+                  <p className="text-sm text-muted-foreground">Ainda não há profissionais com serviços ativos para agendar.</p>
+                )}
               </CardContent>
             </Card>
           </motion.div>
@@ -114,8 +183,9 @@ export function ClientHome({ slug, tenantName, upcoming, past, lastProId, lastPr
             <CardHeader><CardTitle>Escolha o Profissional</CardTitle></CardHeader>
             <CardContent className="space-y-3">
               {(professionals ?? []).map((p: Pro) => (
-                <Button key={p.id} variant={selPro === p.id ? 'default' : 'outline'} className="w-full justify-start gap-2" onClick={() => { setSelPro(p.id); setStep('service') }}>
+                <Button key={p.id} variant={selPro === p.id ? 'default' : 'outline'} className="w-full justify-start gap-2" disabled={!p.services.length} onClick={() => { setSelPro(p.id); setSelService(''); setStep('service') }}>
                   <Scissors className="h-4 w-4" /> {p.name}
+                  {!p.services.length && <span className="ml-auto text-xs">Sem serviços ativos</span>}
                   {p.id === lastProId && <Badge variant="secondary" className="ml-auto">Recomendado</Badge>}
                 </Button>
               ))}
@@ -129,12 +199,23 @@ export function ClientHome({ slug, tenantName, upcoming, past, lastProId, lastPr
           <Card>
             <CardHeader><CardTitle>Escolha o Serviço com {selectedPro.name}</CardTitle></CardHeader>
             <CardContent className="space-y-3">
+              <div className="space-y-2">
+                <Label>Trocar profissional</Label>
+                <Select value={selPro} onValueChange={(id) => { setSelPro(id); setSelService(''); setAppliedCoupon(null); setCouponCode('') }}>
+                  <SelectTrigger><SelectValue placeholder="Selecione um profissional" /></SelectTrigger>
+                  <SelectContent>
+                    {professionals.map((professional) => <SelectItem key={professional.id} value={professional.id}>{professional.name}{professional.services.length ? '' : ' (sem serviços ativos)'}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+              {!selectedPro.services.length && <p className="text-sm text-amber-600">Este profissional ainda não possui serviços ativos. Escolha outro profissional acima.</p>}
               {(selectedPro.services ?? []).map((s: Svc) => (
                 <Button key={s.id} variant={selService === s.id ? 'default' : 'outline'} className="w-full justify-between" onClick={() => { setSelService(s.id); setStep('date') }}>
                   <span className="flex items-center gap-2"><Scissors className="h-4 w-4" /> {s.name}</span>
-                  <span className="text-xs"><Clock className="mr-1 inline h-3 w-3" />{s.duration}min · R$ {s.price?.toFixed?.(2)}</span>
+                  <span className="text-xs"><Clock className="mr-1 inline h-3 w-3" />{s.duration}min · R$ {s.price.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                 </Button>
               ))}
+              {!selectedPro.services.length && <Button variant="outline" onClick={() => setStep('pro')}>Escolher outro profissional</Button>}
               <Button variant="ghost" onClick={() => setStep('pro')}>Voltar</Button>
             </CardContent>
           </Card>
@@ -191,7 +272,19 @@ export function ClientHome({ slug, tenantName, upcoming, past, lastProId, lastPr
               <p><strong>Serviço:</strong> {selectedService?.name} ({selectedService?.duration}min)</p>
               <p><strong>Data:</strong> {selDate}</p>
               <p><strong>Horário:</strong> {selTime}</p>
-              <p><strong>Valor:</strong> R$ {selectedService?.price?.toFixed?.(2)}</p>
+              <p><strong>Valor:</strong> R$ {finalPrice.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}{discount > 0 && <span className="ml-2 text-sm text-muted-foreground line-through">R$ {selectedService?.price.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>}</p>
+              <div className="space-y-2">
+                <Label htmlFor="booking-coupon">Código do Cupom</Label>
+                <div className="flex gap-2">
+                  <Input id="booking-coupon" value={couponCode} onChange={(event) => { setCouponCode(event.target.value); setAppliedCoupon(null) }} placeholder="Ex.: BEMVINDA10" />
+                  <Button type="button" variant="outline" onClick={applyCoupon} disabled={couponLoading}>{couponLoading ? 'Validando...' : 'Aplicar'}</Button>
+                </div>
+                {appliedCoupon && <p className="text-sm text-green-700">Cupom {appliedCoupon.code} aplicado: desconto de R$ {discount.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}.</p>}
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="booking-notes">Observações / Notas</Label>
+                <textarea id="booking-notes" className="min-h-24 w-full rounded-md border bg-background px-3 py-2 text-sm" value={notes} onChange={(event) => setNotes(event.target.value)} />
+              </div>
               <div className="flex gap-2 pt-2">
                 <Button onClick={confirmBooking} loading={booking} className="gap-2"><CalendarDays className="h-4 w-4" /> Confirmar Agendamento</Button>
                 <Button variant="ghost" onClick={() => setStep('date')}>Voltar</Button>

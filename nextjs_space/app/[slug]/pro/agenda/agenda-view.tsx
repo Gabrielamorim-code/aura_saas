@@ -8,15 +8,16 @@ import { PageHeader } from '@/components/layouts/page-header'
 import { ArrowLeft, ChevronLeft, ChevronRight, Calendar } from 'lucide-react'
 import Link from 'next/link'
 import { ClientOnly } from '@/components/client-only'
+import { AppointmentActions } from '@/components/appointment-actions'
 
-interface Appt { id: string; clientName: string; clientPhone: string; serviceName: string; startTime: string; endTime: string; status: string; date: string }
+interface Appt { id: string; clientId: string; clientName: string; clientPhone: string; serviceName: string; startTime: string; endTime: string; status: string; date: string }
 interface Sched { id: string; dayOfWeek: number; startTime: string; endTime: string }
 
 const dayNames = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
-const statusLabel: Record<string, string> = { PENDING: 'Pendente', CONFIRMED: 'Confirmado', COMPLETED: 'Concluído', CANCELLED: 'Cancelado' }
+const statusLabel: Record<string, string> = { PENDING: 'Pendente', CONFIRMED: 'Confirmado', IN_PROGRESS: 'Em atendimento', COMPLETED: 'Concluído', CANCELLED: 'Cancelado' }
 const statusColor: Record<string, string> = { PENDING: 'secondary', CONFIRMED: 'default', COMPLETED: 'outline', CANCELLED: 'destructive' }
 
-function AgendaContent({ slug, appointments, schedules }: { slug: string; appointments: Appt[]; schedules: Sched[] }) {
+function AgendaContent({ slug, professionalId, appointments, schedules }: { slug: string; professionalId: string; appointments: Appt[]; schedules: Sched[] }) {
   const [weekOffset, setWeekOffset] = useState(0)
   const today = new Date()
   const weekStart = useMemo(() => {
@@ -64,6 +65,7 @@ function AgendaContent({ slug, appointments, schedules }: { slug: string; appoin
                       {dayAppts.map((a: Appt) => (
                         <div key={a.id} className="rounded bg-primary/10 p-1 text-xs">
                           <p className="font-medium truncate">{a.startTime} {a.clientName}</p>
+                          <AppointmentActions slug={slug} professionalId={professionalId} appointment={a} />
                         </div>
                       ))}
                     </div>
@@ -93,7 +95,7 @@ function AgendaContent({ slug, appointments, schedules }: { slug: string; appoin
   )
 }
 
-export function AgendaView(props: { slug: string; appointments: Appt[]; schedules: Sched[] }) {
+export function AgendaView(props: { slug: string; professionalId: string; appointments: Appt[]; schedules: Sched[] }) {
   return <ClientOnly fallback={<div className="p-8 text-center text-muted-foreground">Carregando agenda...</div>}>
     <AgendaContent {...props} />
   </ClientOnly>

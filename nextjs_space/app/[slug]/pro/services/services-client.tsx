@@ -20,8 +20,8 @@ export function ServicesPage({ slug, proId, services }: { slug: string; proId: s
   const [show, setShow] = useState(false)
   const [name, setName] = useState('')
   const [desc, setDesc] = useState('')
-  const [dur, setDur] = useState(60)
-  const [price, setPrice] = useState(100)
+  const [dur, setDur] = useState('60')
+  const [price, setPrice] = useState('100,00')
   const [creating, setCreating] = useState(false)
   const router = useRouter()
 
@@ -31,7 +31,13 @@ export function ServicesPage({ slug, proId, services }: { slug: string; proId: s
     try {
       const res = await fetch(`/api/tenant/${slug}/services`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, description: desc, duration: dur, price, professionalId: proId }),
+        body: JSON.stringify({
+          name,
+          description: desc,
+          duration: Number(dur),
+          price: Number.parseFloat(price.replace(/\./g, '').replace(',', '.')),
+          professionalId: proId,
+        }),
       })
       if (res.ok) { toast.success('Serviço criado!'); setShow(false); setName(''); setDesc(''); router.refresh() }
       else toast.error('Erro')
@@ -53,14 +59,14 @@ export function ServicesPage({ slug, proId, services }: { slug: string; proId: s
         <PageHeader title="Meus Serviços" description="Gerencie os serviços que você oferece" actions={
           <Dialog open={show} onOpenChange={setShow}>
             <DialogTrigger asChild><Button size="sm" className="gap-1"><Plus className="h-4 w-4" /> Novo</Button></DialogTrigger>
-            <DialogContent>
+            <DialogContent className="max-h-[90vh] overflow-y-auto">
               <DialogHeader><DialogTitle>Novo Serviço</DialogTitle></DialogHeader>
               <div className="space-y-4 pt-2">
                 <div className="space-y-2"><Label>Nome</Label><Input value={name} onChange={(e: any) => setName(e.target.value)} /></div>
                 <div className="space-y-2"><Label>Descrição</Label><Input value={desc} onChange={(e: any) => setDesc(e.target.value)} /></div>
                 <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-2"><Label>Duração (min)</Label><Input type="number" value={dur} onChange={(e: any) => setDur(Number(e.target.value))} /></div>
-                  <div className="space-y-2"><Label>Preço (R$)</Label><Input type="number" value={price} onChange={(e: any) => setPrice(Number(e.target.value))} /></div>
+                  <div className="space-y-2"><Label>Duração (min)</Label><Input type="text" inputMode="numeric" value={dur} onChange={(e) => setDur(e.target.value)} /></div>
+                  <div className="space-y-2"><Label>Preço (R$)</Label><Input type="text" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></div>
                 </div>
                 <Button className="w-full" onClick={create} loading={creating}>Criar Serviço</Button>
               </div>
@@ -77,7 +83,7 @@ export function ServicesPage({ slug, proId, services }: { slug: string; proId: s
                     <div>
                       <p className="font-medium">{s.name}</p>
                       <p className="text-xs text-muted-foreground flex items-center gap-2">
-                        <Clock className="h-3 w-3" /> {s.duration}min · <DollarSign className="h-3 w-3" /> R$ {s.price?.toFixed?.(2) ?? '0.00'}
+                        <Clock className="h-3 w-3" /> {s.duration}min · <DollarSign className="h-3 w-3" /> R$ {s.price.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </p>
                     </div>
                   </div>
