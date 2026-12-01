@@ -43,7 +43,7 @@ export function AppShell({
       {/* Main area */}
       <div className="lg:pl-64 min-w-0 w-full overflow-x-clip">
         {/* Header */}
-        <header className="sticky top-0 z-40 flex h-14 items-center gap-4 border-b bg-card/80 backdrop-blur-md px-4 sm:px-6">
+        <header className="sticky top-0 z-30 flex h-14 items-center gap-4 border-b bg-background/95 px-4 backdrop-blur sm:px-6">
           <Button
             variant="ghost"
             size="icon"

@@ -14,6 +14,7 @@ import { toast } from 'sonner'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { SafeDate } from '@/components/safe-format'
+import { parseDecimalInput } from '@/lib/number-format'
 
 interface Cpn { id: string; code: string; type: string; value: number; validUntil: string | null; maxUses: number | null; usedCount: number; active: boolean }
 
@@ -21,7 +22,7 @@ export function CouponsClient({ slug, proId, coupons, embedded = false }: { slug
   const [show, setShow] = useState(false)
   const [code, setCode] = useState('')
   const [type, setType] = useState('PERCENT')
-  const [value, setValue] = useState(10)
+  const [value, setValue] = useState('10')
   const [validUntil, setValidUntil] = useState('')
   const [maxUses, setMaxUses] = useState(50)
   const [creating, setCreating] = useState(false)
@@ -29,11 +30,20 @@ export function CouponsClient({ slug, proId, coupons, embedded = false }: { slug
 
   async function create() {
     if (!code) { toast.error('Código obrigatório'); return }
+    const parsedValue = parseDecimalInput(value)
+    if (
+      !Number.isFinite(parsedValue) ||
+      parsedValue <= 0 ||
+      (type === 'PERCENT' && parsedValue > 100)
+    ) {
+      toast.error(type === 'PERCENT' ? 'Informe um desconto entre 0 e 100' : 'Informe um valor válido')
+      return
+    }
     setCreating(true)
     try {
       const res = await fetch(`/api/tenant/${slug}/coupons`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code: code.toUpperCase(), type, value, validUntil: validUntil || null, maxUses, professionalId: proId }),
+        body: JSON.stringify({ code: code.toUpperCase(), type, value: parsedValue, validUntil: validUntil || null, maxUses, professionalId: proId }),
       })
       if (res.ok) { toast.success('Cupom criado!'); setShow(false); setCode(''); router.refresh() }
       else toast.error('Erro')
@@ -92,7 +102,7 @@ export function CouponsClient({ slug, proId, coupons, embedded = false }: { slug
                   </Select>
                 </div>
                 <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-2"><Label>Valor</Label><Input type="number" value={value} onChange={(e: any) => setValue(Number(e.target.value))} /></div>
+                  <div className="space-y-2"><Label>Valor</Label><Input type="text" inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} /></div>
                   <div className="space-y-2"><Label>Limite de uso</Label><Input type="number" value={maxUses} onChange={(e: any) => setMaxUses(Number(e.target.value))} /></div>
                 </div>
                 <div className="space-y-2"><Label>Validade</Label><Input type="date" value={validUntil} onChange={(e: any) => setValidUntil(e.target.value)} /></div>

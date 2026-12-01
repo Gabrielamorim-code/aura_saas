@@ -40,6 +40,7 @@ import Link from 'next/link'
 import { SafeDate } from '@/components/safe-format'
 import { CalendarTimePicker } from '@/components/calendar-time-picker'
 import { ScheduleGrid } from '@/components/schedule-grid'
+import { parseDecimalInput } from '@/lib/number-format'
 import { InviteCoupon, InviteLinkDialog } from '@/components/invite-link-dialog'
 
 interface ProRow {
@@ -413,6 +414,11 @@ export function TenantAdminDashboard({
 
   async function handleSaveService() {
     if (!editingService) return
+    const parsedPrice = parseDecimalInput(editServicePrice)
+    if (!Number.isFinite(parsedPrice) || parsedPrice < 0) {
+      toast.error('Informe um preço válido')
+      return
+    }
     setSavingService(true)
     try {
       const res = await fetch(`/api/tenant/${slug}/services/${editingService.id}`, {
@@ -422,7 +428,7 @@ export function TenantAdminDashboard({
           name: editServiceName,
           description: editServiceDesc,
           duration: Number(editServiceDuration),
-          price: Number.parseFloat(editServicePrice.replace(/\./g, '').replace(',', '.')),
+          price: parsedPrice,
           professionalId: editServiceProId,
         }),
       })
@@ -445,6 +451,11 @@ export function TenantAdminDashboard({
       toast.error('Preencha o nome do procedimento e selecione o profissional')
       return
     }
+    const parsedPrice = parseDecimalInput(servicePrice)
+    if (!Number.isFinite(parsedPrice) || parsedPrice < 0) {
+      toast.error('Informe um preço válido')
+      return
+    }
     setCreatingService(true)
     try {
       const res = await fetch(`/api/tenant/${slug}/services`, {
@@ -454,7 +465,7 @@ export function TenantAdminDashboard({
           name: serviceName,
           description: serviceDesc,
           duration: Number(serviceDuration),
-          price: Number.parseFloat(servicePrice.replace(/\./g, '').replace(',', '.')),
+          price: parsedPrice,
           professionalId: serviceProId,
         }),
       })

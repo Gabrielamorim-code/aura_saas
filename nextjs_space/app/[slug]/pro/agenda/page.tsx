@@ -53,6 +53,7 @@ export default async function AgendaPage({ params }: { params: Promise<{ slug: s
       endTime: a.endTime,
       status: a.status,
       date: a.date.toISOString(),
+      notes: a.notes,
     }))}
     professionalId={proId}
     schedules={schedules.map((s: any) => ({ id: s.id, dayOfWeek: s.dayOfWeek, startTime: s.startTime, endTime: s.endTime }))}

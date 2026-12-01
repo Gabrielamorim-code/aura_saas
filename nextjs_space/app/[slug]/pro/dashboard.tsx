@@ -42,6 +42,7 @@ import { ScheduleGrid } from '@/components/schedule-grid'
 import { AppointmentActions } from '@/components/appointment-actions'
 import { CouponsClient } from './coupons/coupons-client'
 import { InviteLinkDialog } from '@/components/invite-link-dialog'
+import { parseDecimalInput } from '@/lib/number-format'
 
 interface ApptRow {
   id: string
@@ -56,6 +57,7 @@ interface ApptRow {
   startTime: string
   endTime: string
   status: string
+  notes: string | null
 }
 
 interface SvcRow {
@@ -160,6 +162,12 @@ export function ProDashboard({
   const [blockEndTime, setBlockEndTime] = useState('13:30')
   const [blockReason, setBlockReason] = useState('Horário de Almoço / Intervalo')
   const [creatingBlock, setCreatingBlock] = useState(false)
+  const isBlockRangeInvalid =
+    !blockStartDate ||
+    !blockStartTime ||
+    !blockEndDate ||
+    !blockEndTime ||
+    `${blockEndDate}T${blockEndTime}` <= `${blockStartDate}T${blockStartTime}`
 
   const [showClientForm, setShowClientForm] = useState(false)
   const [clientNameInput, setClientNameInput] = useState('')
@@ -245,6 +253,11 @@ export function ProDashboard({
       toast.error('Informe o nome do procedimento')
       return
     }
+    const parsedPrice = parseDecimalInput(servicePrice)
+    if (!Number.isFinite(parsedPrice) || parsedPrice < 0) {
+      toast.error('Informe um preço válido')
+      return
+    }
     setCreatingService(true)
     try {
       const res = await fetch(`/api/tenant/${slug}/services`, {
@@ -254,7 +267,7 @@ export function ProDashboard({
           name: serviceName,
           description: serviceDesc,
           duration: Number(serviceDuration),
-          price: Number.parseFloat(servicePrice.replace(/\./g, '').replace(',', '.')),
+          price: parsedPrice,
           professionalId: proId,
         }),
       })
@@ -284,6 +297,11 @@ export function ProDashboard({
 
   async function handleSaveService() {
     if (!editingService) return
+    const parsedPrice = parseDecimalInput(editServicePrice)
+    if (!Number.isFinite(parsedPrice) || parsedPrice < 0) {
+      toast.error('Informe um preço válido')
+      return
+    }
     setSavingService(true)
     try {
       const res = await fetch(`/api/tenant/${slug}/services/${editingService.id}`, {
@@ -293,7 +311,7 @@ export function ProDashboard({
           name: editServiceName,
           description: editServiceDesc,
           duration: Number(editServiceDuration),
-          price: Number.parseFloat(editServicePrice.replace(/\./g, '').replace(',', '.')),
+          price: parsedPrice,
         }),
       })
       if (!res.ok) {
@@ -1356,16 +1374,19 @@ export function ProDashboard({
                   <Label>Horário de Término</Label>
                   <Input
                     type="time"
-                    min={blockEndDate === blockStartDate
-                      ? nextTime(blockStartTime) ?? undefined
-                      : undefined}
+                    min={blockEndDate === blockStartDate ? blockStartTime : undefined}
                     value={blockEndTime}
                     onChange={(e) => setBlockEndTime(e.target.value)}
                   />
                 </div>
               </div>
 
-              <Button className="w-full" variant="destructive" onClick={createBlock} disabled={creatingBlock}>
+              {isBlockRangeInvalid && (
+                <p className="text-sm text-destructive">
+                  A data/hora de término deve ser posterior à data/hora de início.
+                </p>
+              )}
+              <Button className="w-full" variant="destructive" onClick={createBlock} disabled={creatingBlock || isBlockRangeInvalid}>
                 {creatingBlock ? 'Bloqueando...' : 'Confirmar Bloqueio de Horário'}
               </Button>
             </div>

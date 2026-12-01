@@ -56,7 +56,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
     const startsAt = new Date(startDate)
     const endsAt = new Date(endDate)
     if (!Number.isFinite(startsAt.getTime()) || !Number.isFinite(endsAt.getTime()) || endsAt <= startsAt) {
-      return NextResponse.json({ error: 'O término deve ser posterior ao início do bloqueio' }, { status: 400 })
+      return NextResponse.json(
+        { error: 'A data/hora de término deve ser posterior à data/hora de início.' },
+        { status: 400 },
+      )
     }
     const professional = await prisma.professional.findFirst({ where: { id: professionalId, tenantId: tenant.id } })
     if (!professional) return NextResponse.json({ error: 'Profissional não encontrado neste estabelecimento' }, { status: 404 })

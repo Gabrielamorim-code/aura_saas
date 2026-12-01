@@ -13,6 +13,7 @@ import { Plus, Scissors, ArrowLeft, Clock, DollarSign } from 'lucide-react'
 import { toast } from 'sonner'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
+import { parseDecimalInput } from '@/lib/number-format'
 
 interface Svc { id: string; name: string; description: string; duration: number; price: number; active: boolean }
 
@@ -27,6 +28,11 @@ export function ServicesPage({ slug, proId, services }: { slug: string; proId: s
 
   async function create() {
     if (!name) { toast.error('Nome obrigatório'); return }
+    const parsedPrice = parseDecimalInput(price)
+    if (!Number.isFinite(parsedPrice) || parsedPrice < 0) {
+      toast.error('Informe um preço válido')
+      return
+    }
     setCreating(true)
     try {
       const res = await fetch(`/api/tenant/${slug}/services`, {
@@ -35,7 +41,7 @@ export function ServicesPage({ slug, proId, services }: { slug: string; proId: s
           name,
           description: desc,
           duration: Number(dur),
-          price: Number.parseFloat(price.replace(/\./g, '').replace(',', '.')),
+          price: parsedPrice,
           professionalId: proId,
         }),
       })

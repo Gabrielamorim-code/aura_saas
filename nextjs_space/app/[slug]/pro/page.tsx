@@ -108,6 +108,7 @@ export default async function ProPage({ params }: { params: Promise<{ slug: stri
         startTime: a.startTime,
         endTime: a.endTime,
         status: a.status,
+        notes: a.notes,
       }))}
       services={services.map((s) => ({
         id: s.id,

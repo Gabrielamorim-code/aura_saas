@@ -136,7 +136,7 @@ export function ClientHome({ slug, tenantName, upcoming, past, lastProId, lastPr
   return (
     <div className="min-h-screen bg-background">
       {/* Header */}
-      <header className="sticky top-0 z-50 border-b border-border/50 bg-background/80 backdrop-blur-xl">
+      <header className="sticky top-0 z-30 border-b border-border/50 bg-background/95 backdrop-blur-xl">
         <div className="mx-auto flex max-w-3xl items-center justify-between px-4 py-3">
           <div className="flex items-center gap-2">
             <Sparkles className="h-5 w-5 text-primary" />
