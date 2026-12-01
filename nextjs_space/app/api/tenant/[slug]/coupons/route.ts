@@ -9,7 +9,36 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
   const { slug } = await params
   const tenant = await prisma.tenant.findUnique({ where: { slug } })
   if (!tenant) return NextResponse.json([])
-  const proId = new URL(request.url).searchParams.get('professionalId')
+  const user = session.user as { role?: string; tenantSlug?: string; tenantId?: string; professionalId?: string }
+  if (
+    (user.role === 'CLIENT' && user.tenantId !== tenant.id) ||
+    (user.role === 'ADMIN' && user.tenantSlug !== slug) ||
+    !['CLIENT', 'PROFESSIONAL', 'ADMIN', 'SUPER_ADMIN'].includes(user.role ?? '')
+  ) {
+    return NextResponse.json({ error: 'Não autorizado para este estabelecimento' }, { status: 403 })
+  }
+  const searchParams = new URL(request.url).searchParams
+  const requestedProId = searchParams.get('professionalId')
+  if (user.role === 'PROFESSIONAL' && requestedProId && requestedProId !== user.professionalId) {
+    return NextResponse.json({ error: 'Não autorizado para este profissional' }, { status: 403 })
+  }
+  const proId = user.role === 'PROFESSIONAL' ? user.professionalId : requestedProId
+  const code = searchParams.get('code')?.trim().toUpperCase()
+  if (code) {
+    const coupon = await prisma.coupon.findFirst({
+      where: {
+        tenantId: tenant.id,
+        code,
+        active: true,
+        ...(proId ? { professionalId: proId } : {}),
+        OR: [{ validUntil: null }, { validUntil: { gte: new Date() } }],
+      },
+    })
+    if (!coupon || (coupon.maxUses !== null && coupon.usedCount >= coupon.maxUses)) {
+      return NextResponse.json({ error: 'Cupom inválido, expirado ou sem usos disponíveis' }, { status: 404 })
+    }
+    return NextResponse.json(coupon)
+  }
   const where: any = { tenantId: tenant.id }
   if (proId) where.professionalId = proId
   const coupons = await prisma.coupon.findMany({ where, orderBy: { createdAt: 'desc' } })
@@ -23,9 +52,37 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
   const tenant = await prisma.tenant.findUnique({ where: { slug } })
   if (!tenant) return NextResponse.json({ error: 'Não encontrado' }, { status: 404 })
   try {
+    const user = session.user as { role?: string; tenantSlug?: string; professionalId?: string }
+    if (
+      !['PROFESSIONAL', 'ADMIN', 'SUPER_ADMIN'].includes(user.role ?? '') ||
+      (user.role === 'ADMIN' && user.tenantSlug !== slug)
+    ) {
+      return NextResponse.json({ error: 'Não autorizado para este estabelecimento' }, { status: 403 })
+    }
     const { code, type, value, validUntil, maxUses, professionalId } = await request.json()
+    const parsedValue = Number(value)
+    const parsedMaxUses = maxUses == null ? null : Number(maxUses)
+    const parsedValidUntil = validUntil ? new Date(validUntil) : null
+    if (
+      typeof code !== 'string' ||
+      !code.trim() ||
+      !['PERCENT', 'FIXED'].includes(type) ||
+      !Number.isFinite(parsedValue) ||
+      parsedValue <= 0 ||
+      (type === 'PERCENT' && parsedValue > 100) ||
+      !professionalId ||
+      (parsedMaxUses !== null && (!Number.isInteger(parsedMaxUses) || parsedMaxUses < 1)) ||
+      (parsedValidUntil !== null && !Number.isFinite(parsedValidUntil.getTime()))
+    ) {
+      return NextResponse.json({ error: 'Preencha os dados válidos do cupom' }, { status: 400 })
+    }
+    const professional = await prisma.professional.findFirst({ where: { id: professionalId, tenantId: tenant.id } })
+    if (!professional) return NextResponse.json({ error: 'Profissional não encontrado neste estabelecimento' }, { status: 404 })
+    if (user.role === 'PROFESSIONAL' && user.professionalId !== professionalId) {
+      return NextResponse.json({ error: 'Não autorizado para este profissional' }, { status: 403 })
+    }
     const coupon = await prisma.coupon.create({
-      data: { code, type, value, validUntil: validUntil ? new Date(validUntil) : null, maxUses: maxUses ?? null, professionalId, tenantId: tenant.id },
+      data: { code: code.trim().toUpperCase(), type, value: parsedValue, validUntil: parsedValidUntil, maxUses: parsedMaxUses, professionalId, tenantId: tenant.id },
     })
     return NextResponse.json(coupon)
   } catch (e: any) { console.error(e); return NextResponse.json({ error: 'Erro' }, { status: 500 }) }

@@ -1,0 +1,169 @@
+'use client'
+
+import { useState } from 'react'
+import { FileText, MessageCircle, Play, CheckCircle2 } from 'lucide-react'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+
+interface RecordItem {
+  id: string
+  procedure: string
+  notes: string | null
+  createdAt: string
+  professionalName: string
+}
+
+interface AppointmentActionData {
+  id: string
+  clientId: string
+  clientName: string
+  clientPhone: string
+  serviceName: string
+  date: string
+  startTime: string
+  status: string
+  notes: string | null
+}
+
+export function AppointmentActions({ slug, professionalId, appointment }: {
+  slug: string
+  professionalId: string
+  appointment: AppointmentActionData
+}) {
+  const [recordDialog, setRecordDialog] = useState(false)
+  const [completeDialog, setCompleteDialog] = useState(false)
+  const [records, setRecords] = useState<RecordItem[]>([])
+  const [procedure, setProcedure] = useState(appointment.serviceName)
+  const [notes, setNotes] = useState(appointment.notes ?? '')
+  const [loading, setLoading] = useState(false)
+
+  async function changeStatus(status: 'IN_PROGRESS' | 'COMPLETED', notesValue?: string) {
+    const response = await fetch(`/api/tenant/${slug}/appointments/${appointment.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status, ...(notesValue !== undefined ? { notes: notesValue } : {}) }),
+    })
+    const data = await response.json()
+    if (!response.ok) throw new Error(data?.error ?? 'Não foi possível atualizar o agendamento')
+  }
+
+  async function startAppointment() {
+    try {
+      await changeStatus('IN_PROGRESS')
+      toast.success('Atendimento iniciado')
+      window.location.reload()
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Erro ao iniciar atendimento')
+    }
+  }
+
+  async function completeAppointment() {
+    setLoading(true)
+    try {
+      await changeStatus('COMPLETED', notes)
+      toast.success('Atendimento encerrado')
+      setCompleteDialog(false)
+      window.location.reload()
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Erro ao encerrar atendimento')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function openRecords() {
+    setRecordDialog(true)
+    try {
+      const response = await fetch(`/api/tenant/${slug}/clients/${appointment.clientId}/records`)
+      const data = await response.json()
+      if (!response.ok) throw new Error(data?.error ?? 'Não foi possível carregar o prontuário')
+      setRecords(data)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Erro ao carregar prontuário')
+    }
+  }
+
+  async function saveRecord() {
+    if (!procedure.trim()) {
+      toast.error('Informe o procedimento ou evolução')
+      return
+    }
+    setLoading(true)
+    try {
+      const response = await fetch(`/api/tenant/${slug}/clients/${appointment.clientId}/records`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ procedure, notes, professionalId }),
+      })
+      const data = await response.json()
+      if (!response.ok) throw new Error(data?.error ?? 'Não foi possível salvar o prontuário')
+      setRecords((current) => [data, ...current])
+      setProcedure('')
+      setNotes('')
+      toast.success('Registro adicionado ao prontuário')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Erro ao salvar prontuário')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  function whatsapp() {
+    const phone = appointment.clientPhone.replace(/\D/g, '')
+    const phoneWithCountry = phone ? (phone.startsWith('55') ? phone : `55${phone}`) : ''
+    const appointmentDate = new Date(`${appointment.date.slice(0, 10)}T12:00:00.000Z`)
+    const date = appointmentDate.toLocaleDateString('pt-BR', {
+      timeZone: 'America/Sao_Paulo',
+      dateStyle: 'short',
+    })
+    const link = `${window.location.origin}/confirmar/${appointment.id}`
+    const message = `Olá, ${appointment.clientName}! Confirme seu agendamento de ${appointment.serviceName} em ${date} às ${appointment.startTime}. Acesse: ${link}`
+    window.open(`https://wa.me/${phoneWithCountry}?text=${encodeURIComponent(message)}`, '_blank', 'noopener,noreferrer')
+  }
+
+  const canStart = appointment.status === 'PENDING' || appointment.status === 'CONFIRMED'
+  const canFinish = appointment.status === 'IN_PROGRESS'
+
+  return (
+    <div className="flex flex-wrap gap-1">
+      <Button size="sm" variant="outline" aria-label="Solicitar confirmação pelo WhatsApp" onClick={whatsapp}><MessageCircle className="h-4 w-4" /></Button>
+      {canStart && <Button size="sm" variant="outline" onClick={startAppointment}><Play className="mr-1 h-4 w-4" />Iniciar Atendimento</Button>}
+      {canFinish && <Button size="sm" onClick={() => setCompleteDialog(true)}><CheckCircle2 className="mr-1 h-4 w-4" />Encerrar Atendimento</Button>}
+      <Button size="sm" variant="ghost" aria-label="Abrir prontuário" onClick={openRecords}><FileText className="h-4 w-4" /></Button>
+
+      <Dialog open={completeDialog} onOpenChange={setCompleteDialog}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto">
+          <DialogHeader><DialogTitle>Encerrar atendimento</DialogTitle></DialogHeader>
+          <div className="space-y-3">
+            <div className="space-y-2"><Label>Observações do atendimento</Label><textarea className="min-h-24 w-full rounded-md border bg-background px-3 py-2 text-sm" value={notes} onChange={(event) => setNotes(event.target.value)} /></div>
+            <Button className="w-full" onClick={completeAppointment} disabled={loading}>{loading ? 'Salvando...' : 'Concluir atendimento'}</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={recordDialog} onOpenChange={setRecordDialog}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto">
+          <DialogHeader><DialogTitle>Prontuário de {appointment.clientName}</DialogTitle></DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-2"><Label>Procedimento / evolução</Label><Input value={procedure} onChange={(event) => setProcedure(event.target.value)} /></div>
+            <div className="space-y-2"><Label>Observações</Label><textarea className="min-h-20 w-full rounded-md border bg-background px-3 py-2 text-sm" value={notes} onChange={(event) => setNotes(event.target.value)} /></div>
+            <Button className="w-full" onClick={saveRecord} disabled={loading}>{loading ? 'Salvando...' : 'Adicionar registro'}</Button>
+            <div className="space-y-3 border-t pt-3">
+              {records.map((record) => (
+                <div key={record.id} className="rounded-md bg-muted/50 p-3 text-sm">
+                  <p className="font-medium">{record.procedure}</p>
+                  {record.notes && <p className="mt-1 text-muted-foreground">{record.notes}</p>}
+                  <p className="mt-1 text-xs text-muted-foreground">{record.professionalName} · {new Date(record.createdAt).toLocaleDateString('pt-BR')}</p>
+                </div>
+              ))}
+              {!records.length && <p className="text-sm text-muted-foreground">Nenhum registro anterior.</p>}
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </div>
+  )
+}

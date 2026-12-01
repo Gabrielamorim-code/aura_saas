@@ -35,7 +35,7 @@ export default async function AgendaPage({ params }: { params: Promise<{ slug: s
   const [appointments, schedules] = await Promise.all([
     prisma.appointment.findMany({
       where: { professionalId: proId, date: { gte: start, lte: end } },
-      include: { service: true, client: { select: { name: true, phone: true } } },
+      include: { service: true, client: { select: { id: true, name: true, phone: true } } },
       orderBy: { date: 'asc' },
     }),
     prisma.schedule.findMany({ where: { professionalId: proId } }),
@@ -43,7 +43,19 @@ export default async function AgendaPage({ params }: { params: Promise<{ slug: s
 
   return <AgendaView
     slug={slug}
-    appointments={appointments.map((a: any) => ({ id: a.id, clientName: a.client?.name ?? '', clientPhone: a.client?.phone ?? '', serviceName: a.service?.name ?? '', startTime: a.startTime, endTime: a.endTime, status: a.status, date: a.date.toISOString() }))}
+    appointments={appointments.map((a) => ({
+      id: a.id,
+      clientId: a.client.id,
+      clientName: a.client.name ?? '',
+      clientPhone: a.client.phone ?? '',
+      serviceName: a.service.name ?? '',
+      startTime: a.startTime,
+      endTime: a.endTime,
+      status: a.status,
+      date: a.date.toISOString(),
+      notes: a.notes,
+    }))}
+    professionalId={proId}
     schedules={schedules.map((s: any) => ({ id: s.id, dayOfWeek: s.dayOfWeek, startTime: s.startTime, endTime: s.endTime }))}
   />
 }

@@ -29,7 +29,8 @@ import {
   UserCheck,
   Ban,
   CheckCircle2,
-  Trash2
+  Trash2,
+  Tag,
 } from 'lucide-react'
 import { signOut } from 'next-auth/react'
 import { toast } from 'sonner'
@@ -37,9 +38,15 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { SafeDate } from '@/components/safe-format'
 import { CalendarTimePicker } from '@/components/calendar-time-picker'
+import { ScheduleGrid } from '@/components/schedule-grid'
+import { AppointmentActions } from '@/components/appointment-actions'
+import { CouponsClient } from './coupons/coupons-client'
+import { InviteLinkDialog } from '@/components/invite-link-dialog'
+import { parseDecimalInput } from '@/lib/number-format'
 
 interface ApptRow {
   id: string
+  clientId: string
   clientName: string
   clientPhone: string
   clientEmail: string
@@ -50,6 +57,7 @@ interface ApptRow {
   startTime: string
   endTime: string
   status: string
+  notes: string | null
 }
 
 interface SvcRow {
@@ -84,7 +92,24 @@ interface ClientRow {
   isPrimary: boolean
 }
 
-const dayNames = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado']
+interface CouponRow {
+  id: string
+  code: string
+  type: string
+  value: number
+  validUntil: string | null
+  maxUses: number | null
+  usedCount: number
+  active: boolean
+}
+
+const appointmentStatusLabel: Record<string, string> = {
+  PENDING: 'Pendente',
+  CONFIRMED: 'Confirmado',
+  IN_PROGRESS: 'Em atendimento',
+  COMPLETED: 'Concluído',
+  CANCELLED: 'Cancelado',
+}
 
 export function ProDashboard({
   slug,
@@ -98,6 +123,7 @@ export function ProDashboard({
   schedules,
   blocks,
   clients,
+  coupons,
 }: {
   slug: string
   tenantName: string
@@ -110,8 +136,9 @@ export function ProDashboard({
   schedules: ScheduleRow[]
   blocks: BlockRow[]
   clients: ClientRow[]
+  coupons: CouponRow[]
 }) {
-  const [activeTab, setActiveTab] = useState<'overview' | 'appts_today' | 'appts_all' | 'clients' | 'services' | 'schedules' | 'blocks' | 'new_booking'>('overview')
+  const [activeTab, setActiveTab] = useState<'overview' | 'appts_today' | 'appts_all' | 'clients' | 'services' | 'schedules' | 'blocks' | 'coupons' | 'new_booking'>('overview')
   const router = useRouter()
 
   // Filtros
@@ -124,15 +151,9 @@ export function ProDashboard({
   const [showServiceForm, setShowServiceForm] = useState(false)
   const [serviceName, setServiceName] = useState('')
   const [serviceDesc, setServiceDesc] = useState('')
-  const [serviceDuration, setServiceDuration] = useState(45)
-  const [servicePrice, setServicePrice] = useState(60)
+  const [serviceDuration, setServiceDuration] = useState('45')
+  const [servicePrice, setServicePrice] = useState('60,00')
   const [creatingService, setCreatingService] = useState(false)
-
-  const [showScheduleForm, setShowScheduleForm] = useState(false)
-  const [scheduleDay, setScheduleDay] = useState(1)
-  const [scheduleStart, setScheduleStart] = useState('09:00')
-  const [scheduleEnd, setScheduleEnd] = useState('18:00')
-  const [creatingSchedule, setCreatingSchedule] = useState(false)
 
   const [showBlockForm, setShowBlockForm] = useState(false)
   const [blockStartDate, setBlockStartDate] = useState(new Date().toISOString().split('T')[0])
@@ -141,6 +162,12 @@ export function ProDashboard({
   const [blockEndTime, setBlockEndTime] = useState('13:30')
   const [blockReason, setBlockReason] = useState('Horário de Almoço / Intervalo')
   const [creatingBlock, setCreatingBlock] = useState(false)
+  const isBlockRangeInvalid =
+    !blockStartDate ||
+    !blockStartTime ||
+    !blockEndDate ||
+    !blockEndTime ||
+    `${blockEndDate}T${blockEndTime}` <= `${blockStartDate}T${blockStartTime}`
 
   const [showClientForm, setShowClientForm] = useState(false)
   const [clientNameInput, setClientNameInput] = useState('')
@@ -158,8 +185,8 @@ export function ProDashboard({
   const [editingService, setEditingService] = useState<SvcRow | null>(null)
   const [editServiceName, setEditServiceName] = useState('')
   const [editServiceDesc, setEditServiceDesc] = useState('')
-  const [editServiceDuration, setEditServiceDuration] = useState(45)
-  const [editServicePrice, setEditServicePrice] = useState(60)
+  const [editServiceDuration, setEditServiceDuration] = useState('45')
+  const [editServicePrice, setEditServicePrice] = useState('60,00')
   const [savingService, setSavingService] = useState(false)
 
   // Agendamento manual pelo profissional
@@ -226,6 +253,11 @@ export function ProDashboard({
       toast.error('Informe o nome do procedimento')
       return
     }
+    const parsedPrice = parseDecimalInput(servicePrice)
+    if (!Number.isFinite(parsedPrice) || parsedPrice < 0) {
+      toast.error('Informe um preço válido')
+      return
+    }
     setCreatingService(true)
     try {
       const res = await fetch(`/api/tenant/${slug}/services`, {
@@ -235,7 +267,7 @@ export function ProDashboard({
           name: serviceName,
           description: serviceDesc,
           duration: Number(serviceDuration),
-          price: Number(servicePrice),
+          price: parsedPrice,
           professionalId: proId,
         }),
       })
@@ -259,12 +291,17 @@ export function ProDashboard({
     setEditingService(s)
     setEditServiceName(s.name)
     setEditServiceDesc(s.description || '')
-    setEditServiceDuration(s.duration)
-    setEditServicePrice(s.price)
+    setEditServiceDuration(String(s.duration))
+    setEditServicePrice(s.price.toFixed(2).replace('.', ','))
   }
 
   async function handleSaveService() {
     if (!editingService) return
+    const parsedPrice = parseDecimalInput(editServicePrice)
+    if (!Number.isFinite(parsedPrice) || parsedPrice < 0) {
+      toast.error('Informe um preço válido')
+      return
+    }
     setSavingService(true)
     try {
       const res = await fetch(`/api/tenant/${slug}/services/${editingService.id}`, {
@@ -274,7 +311,7 @@ export function ProDashboard({
           name: editServiceName,
           description: editServiceDesc,
           duration: Number(editServiceDuration),
-          price: Number(editServicePrice),
+          price: parsedPrice,
         }),
       })
       if (!res.ok) {
@@ -361,36 +398,11 @@ export function ProDashboard({
     }
   }
 
-  // Horários de Atendimento
-  async function saveSchedule() {
-    if (!scheduleStart || !scheduleEnd) {
-      toast.error('Preencha os horários')
-      return
-    }
-    setCreatingSchedule(true)
-    try {
-      const res = await fetch(`/api/tenant/${slug}/schedules`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          professionalId: proId,
-          dayOfWeek: Number(scheduleDay),
-          startTime: scheduleStart,
-          endTime: scheduleEnd,
-        }),
-      })
-      if (!res.ok) {
-        toast.error('Erro ao salvar horário')
-        return
-      }
-      toast.success('Horário atualizado com sucesso!')
-      setShowScheduleForm(false)
-      router.refresh()
-    } catch {
-      toast.error('Erro')
-    } finally {
-      setCreatingSchedule(false)
-    }
+  function nextTime(time: string) {
+    const nextMinute = time.split(':').reduce((total, part) => total * 60 + Number(part), 0) + 1
+    return nextMinute < 24 * 60
+      ? `${String(Math.floor(nextMinute / 60)).padStart(2, '0')}:${String(nextMinute % 60).padStart(2, '0')}`
+      : null
   }
 
   // Bloqueio de Horários (Novo)
@@ -526,6 +538,13 @@ export function ProDashboard({
           <Scissors className="h-4 w-4" /> Meus Procedimentos ({services.length})
         </Button>
         <Button
+          variant={activeTab === 'coupons' ? 'secondary' : 'ghost'}
+          className="w-full justify-start gap-2"
+          onClick={() => setActiveTab('coupons')}
+        >
+          <Tag className="h-4 w-4" /> Cupons ({coupons.length})
+        </Button>
+        <Button
           variant={activeTab === 'schedules' ? 'secondary' : 'ghost'}
           className="w-full justify-start gap-2"
           onClick={() => setActiveTab('schedules')}
@@ -563,6 +582,11 @@ export function ProDashboard({
             description={`Especialidades: ${specialties || 'Geral'} · Salão: ${tenantName}`}
           />
           <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+            <InviteLinkDialog
+              slug={slug}
+              title="Gerar Link de Convite"
+              coupons={coupons.filter((coupon) => coupon.active && (!coupon.validUntil || new Date(coupon.validUntil) >= new Date()) && (coupon.maxUses === null || coupon.usedCount < coupon.maxUses))}
+            />
             <Button size="sm" variant="outline" className="gap-1.5 flex-1 sm:flex-initial text-xs sm:text-sm" onClick={() => setShowBlockForm(true)}>
               <Ban className="h-4 w-4 text-destructive shrink-0" /> Bloquear Horário
             </Button>
@@ -652,6 +676,7 @@ export function ProDashboard({
                 <SelectItem value="appts_all">Agendamentos</SelectItem>
                 <SelectItem value="clients">Clientes</SelectItem>
                 <SelectItem value="services">Procedimentos</SelectItem>
+                <SelectItem value="coupons">Cupons</SelectItem>
                 <SelectItem value="schedules">Horários</SelectItem>
                 <SelectItem value="blocks">Bloqueios ({blocks.length})</SelectItem>
               </SelectContent>
@@ -659,12 +684,13 @@ export function ProDashboard({
           </div>
 
           {/* Desktop (>= 768px): Barra de abas horizontal */}
-          <TabsList className="hidden md:grid grid-cols-4 sm:grid-cols-7 w-full max-w-4xl">
+          <TabsList className="hidden md:grid grid-cols-4 sm:grid-cols-8 w-full max-w-5xl">
             <TabsTrigger value="overview">Visão Geral</TabsTrigger>
             <TabsTrigger value="appts_today">Hoje ({todayAppts.length})</TabsTrigger>
             <TabsTrigger value="appts_all">Agendamentos</TabsTrigger>
             <TabsTrigger value="clients">Clientes</TabsTrigger>
             <TabsTrigger value="services">Procedimentos</TabsTrigger>
+            <TabsTrigger value="coupons">Cupons</TabsTrigger>
             <TabsTrigger value="schedules">Horários</TabsTrigger>
             <TabsTrigger value="blocks">Bloqueios ({blocks.length})</TabsTrigger>
           </TabsList>
@@ -714,7 +740,7 @@ export function ProDashboard({
                   </div>
                   <div className="col-span-2 sm:col-span-1">
                     <span className="text-[11px] sm:text-xs text-muted-foreground block truncate">Receita Estimada</span>
-                    <p className="text-xl sm:text-2xl font-bold text-primary truncate">R$ {chartData.revenue.toFixed(2)}</p>
+                    <p className="text-xl sm:text-2xl font-bold text-primary truncate">R$ {chartData.revenue.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
                   </div>
                 </div>
 
@@ -770,6 +796,7 @@ export function ProDashboard({
                           <th className="p-3">Duração</th>
                           <th className="p-3">Valor</th>
                           <th className="p-3">Status</th>
+                          <th className="p-3">Ações</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y">
@@ -784,11 +811,14 @@ export function ProDashboard({
                             </td>
                             <td className="p-3">{a.serviceName}</td>
                             <td className="p-3">{a.duration} min</td>
-                            <td className="p-3 font-medium">R$ {a.price.toFixed(2)}</td>
+                            <td className="p-3 font-medium">R$ {a.price.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                             <td className="p-3">
                               <Badge variant={a.status === 'CONFIRMED' ? 'default' : 'secondary'}>
-                                {a.status}
+                                {appointmentStatusLabel[a.status] ?? a.status}
                               </Badge>
+                            </td>
+                            <td className="p-3">
+                              <AppointmentActions slug={slug} professionalId={proId} appointment={a} />
                             </td>
                           </tr>
                         ))}
@@ -829,6 +859,7 @@ export function ProDashboard({
                         <th className="p-3">Duração</th>
                         <th className="p-3">Valor</th>
                         <th className="p-3">Status</th>
+                        <th className="p-3">Ações</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y">
@@ -854,11 +885,14 @@ export function ProDashboard({
                             </td>
                             <td className="p-3">{a.serviceName}</td>
                             <td className="p-3">{a.duration} min</td>
-                            <td className="p-3 font-medium">R$ {a.price.toFixed(2)}</td>
+                            <td className="p-3 font-medium">R$ {a.price.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                             <td className="p-3">
                               <Badge variant={a.status === 'CONFIRMED' ? 'default' : 'secondary'}>
-                                {a.status}
+                                {appointmentStatusLabel[a.status] ?? a.status}
                               </Badge>
+                            </td>
+                            <td className="p-3">
+                              <AppointmentActions slug={slug} professionalId={proId} appointment={a} />
                             </td>
                           </tr>
                         ))}
@@ -893,7 +927,7 @@ export function ProDashboard({
                         <Plus className="h-4 w-4" /> Novo Cliente
                       </Button>
                     </DialogTrigger>
-                    <DialogContent>
+                    <DialogContent className="max-h-[90vh] overflow-y-auto">
                       <DialogHeader>
                         <DialogTitle>Cadastrar Cliente Vinculado a Você</DialogTitle>
                       </DialogHeader>
@@ -996,7 +1030,7 @@ export function ProDashboard({
                         <Plus className="h-4 w-4" /> Novo Procedimento
                       </Button>
                     </DialogTrigger>
-                    <DialogContent>
+                    <DialogContent className="max-h-[90vh] overflow-y-auto">
                       <DialogHeader>
                         <DialogTitle>Cadastrar Novo Procedimento</DialogTitle>
                       </DialogHeader>
@@ -1024,25 +1058,14 @@ export function ProDashboard({
                             <Label className="text-primary font-semibold">
                               ⏱️ Duração Reservada (minutos)
                             </Label>
-                            <Input
-                              type="number"
-                              min={5}
-                              step={5}
-                              value={serviceDuration}
-                              onChange={(e) => setServiceDuration(Number(e.target.value))}
-                            />
+                            <Input type="text" inputMode="numeric" value={serviceDuration} onChange={(e) => setServiceDuration(e.target.value)} />
                             <span className="text-[11px] text-muted-foreground block">
                               Bloqueia esse tempo na sua agenda
                             </span>
                           </div>
                           <div className="space-y-2">
                             <Label>Preço (R$)</Label>
-                            <Input
-                              type="number"
-                              step="0.01"
-                              value={servicePrice}
-                              onChange={(e) => setServicePrice(Number(e.target.value))}
-                            />
+                            <Input type="text" inputMode="decimal" value={servicePrice} onChange={(e) => setServicePrice(e.target.value)} />
                           </div>
                         </div>
 
@@ -1078,7 +1101,7 @@ export function ProDashboard({
                             <td className="p-3 font-semibold text-primary">
                               ⏱️ {s.duration} minutos
                             </td>
-                            <td className="p-3 font-medium">R$ {s.price.toFixed(2)}</td>
+                            <td className="p-3 font-medium">R$ {s.price.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                             <td className="p-3">
                               <Badge variant={s.active ? 'default' : 'secondary'}>
                                 {s.active ? 'Ativo' : 'Inativo'}
@@ -1103,98 +1126,22 @@ export function ProDashboard({
             </Card>
           </TabsContent>
 
+          <TabsContent value="coupons" className="pt-4">
+            <CouponsClient slug={slug} proId={proId} coupons={coupons} embedded />
+          </TabsContent>
+
           {/* ABA 6: HORÁRIOS DE ATENDIMENTO */}
           <TabsContent value="schedules" className="space-y-4 pt-4">
             <Card>
-              <CardHeader className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <CardHeader>
                 <div>
                   <CardTitle>Meus Horários de Atendimento</CardTitle>
                   <CardDescription>
-                    Defina seus horários de início e término para cada dia da semana
+                    Ajuste diretamente os horários de cada dia da semana
                   </CardDescription>
                 </div>
-                <Dialog open={showScheduleForm} onOpenChange={setShowScheduleForm}>
-                  <DialogTrigger asChild>
-                    <Button size="sm" className="gap-1 w-full sm:w-auto justify-center">
-                      <Plus className="h-4 w-4" /> Configurar Horário
-                    </Button>
-                  </DialogTrigger>
-                  <DialogContent>
-                    <DialogHeader>
-                      <DialogTitle>Definir Horário de Trabalho</DialogTitle>
-                    </DialogHeader>
-                    <div className="space-y-4 pt-2">
-                      <div className="space-y-2">
-                        <Label>Dia da Semana</Label>
-                        <Select value={String(scheduleDay)} onValueChange={(v) => setScheduleDay(Number(v))}>
-                          <SelectTrigger>
-                            <SelectValue placeholder="Dia da semana" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {dayNames.map((name, idx) => (
-                              <SelectItem key={idx} value={String(idx)}>
-                                {name}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-4">
-                        <div className="space-y-2">
-                          <Label>Início</Label>
-                          <Input
-                            type="time"
-                            value={scheduleStart}
-                            onChange={(e) => setScheduleStart(e.target.value)}
-                          />
-                        </div>
-                        <div className="space-y-2">
-                          <Label>Término</Label>
-                          <Input
-                            type="time"
-                            value={scheduleEnd}
-                            onChange={(e) => setScheduleEnd(e.target.value)}
-                          />
-                        </div>
-                      </div>
-
-                      <Button className="w-full" onClick={saveSchedule} disabled={creatingSchedule}>
-                        {creatingSchedule ? 'Salvando...' : 'Salvar Horário'}
-                      </Button>
-                    </div>
-                  </DialogContent>
-                </Dialog>
               </CardHeader>
-              <CardContent>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-sm">
-                    <thead className="border-b bg-muted/50 text-muted-foreground">
-                      <tr>
-                        <th className="p-3">Dia da Semana</th>
-                        <th className="p-3">Início do Turno</th>
-                        <th className="p-3">Fim do Turno</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y">
-                      {schedules.map((s) => (
-                        <tr key={s.id} className="hover:bg-muted/30">
-                          <td className="p-3 font-semibold text-primary">{dayNames[s.dayOfWeek]}</td>
-                          <td className="p-3">{s.startTime}</td>
-                          <td className="p-3">{s.endTime}</td>
-                        </tr>
-                      ))}
-                      {schedules.length === 0 && (
-                        <tr>
-                          <td colSpan={3} className="p-4 text-center text-muted-foreground">
-                            Nenhum horário cadastrado. Clique em &quot;Configurar Horário&quot; acima.
-                          </td>
-                        </tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </CardContent>
+              <CardContent><ScheduleGrid slug={slug} professionalId={proId} schedules={schedules} /></CardContent>
             </Card>
           </TabsContent>
 
@@ -1298,7 +1245,7 @@ export function ProDashboard({
                     <SelectContent>
                       {services.map((s) => (
                         <SelectItem key={s.id} value={s.id}>
-                          {s.name} ({s.duration} min - R$ {s.price.toFixed(2)})
+                          {s.name} ({s.duration} min - R$ {s.price.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })})
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -1340,7 +1287,7 @@ export function ProDashboard({
 
         {/* MODAL BLOQUEAR HORÁRIO */}
         <Dialog open={showBlockForm} onOpenChange={setShowBlockForm}>
-          <DialogContent>
+          <DialogContent className="max-h-[90vh] overflow-y-auto">
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2">
                 <Ban className="h-5 w-5 text-destructive" /> Bloquear Horário na Agenda
@@ -1359,26 +1306,87 @@ export function ProDashboard({
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label>Data de Início</Label>
-                  <Input type="date" value={blockStartDate} onChange={(e) => setBlockStartDate(e.target.value)} />
+                  <Input
+                    type="date"
+                    value={blockStartDate}
+                    onChange={(e) => {
+                      const nextStartDate = e.target.value
+                      setBlockStartDate(nextStartDate)
+                      if (blockEndDate <= nextStartDate) {
+                        if (blockEndDate < nextStartDate) setBlockEndDate(nextStartDate)
+                        if (blockEndTime <= blockStartTime) {
+                          const suggestedTime = nextTime(blockStartTime)
+                          if (suggestedTime) setBlockEndTime(suggestedTime)
+                          else {
+                            const tomorrow = new Date(`${nextStartDate}T00:00:00`)
+                            tomorrow.setDate(tomorrow.getDate() + 1)
+                            setBlockEndDate(tomorrow.toISOString().split('T')[0])
+                          }
+                        }
+                      }
+                    }}
+                  />
                 </div>
                 <div className="space-y-2">
                   <Label>Horário de Início</Label>
-                  <Input type="time" value={blockStartTime} onChange={(e) => setBlockStartTime(e.target.value)} />
+                  <Input
+                    type="time"
+                    value={blockStartTime}
+                    onChange={(e) => {
+                      const nextStartTime = e.target.value
+                      setBlockStartTime(nextStartTime)
+                      if (blockEndDate === blockStartDate && blockEndTime <= nextStartTime) {
+                        const suggestedTime = nextTime(nextStartTime)
+                        if (suggestedTime) setBlockEndTime(suggestedTime)
+                        else {
+                          const tomorrow = new Date(`${blockStartDate}T00:00:00`)
+                          tomorrow.setDate(tomorrow.getDate() + 1)
+                          setBlockEndDate(tomorrow.toISOString().split('T')[0])
+                        }
+                      }
+                    }}
+                  />
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label>Data de Término</Label>
-                  <Input type="date" value={blockEndDate} onChange={(e) => setBlockEndDate(e.target.value)} />
+                  <Input
+                    type="date"
+                    min={blockStartDate}
+                    value={blockEndDate}
+                    onChange={(e) => {
+                      setBlockEndDate(e.target.value)
+                      if (e.target.value === blockStartDate && blockEndTime <= blockStartTime) {
+                        const suggestedTime = nextTime(blockStartTime)
+                        if (suggestedTime) setBlockEndTime(suggestedTime)
+                        else {
+                          const tomorrow = new Date(`${blockStartDate}T00:00:00`)
+                          tomorrow.setDate(tomorrow.getDate() + 1)
+                          setBlockEndDate(tomorrow.toISOString().split('T')[0])
+                        }
+                      }
+                    }}
+                  />
                 </div>
                 <div className="space-y-2">
                   <Label>Horário de Término</Label>
-                  <Input type="time" value={blockEndTime} onChange={(e) => setBlockEndTime(e.target.value)} />
+                  <Input
+                    type="time"
+                    min={blockEndDate === blockStartDate ? blockStartTime : undefined}
+                    value={blockEndTime}
+                    onChange={(e) => setBlockEndTime(e.target.value)}
+                  />
                 </div>
               </div>
 
-              <Button className="w-full" variant="destructive" onClick={createBlock} disabled={creatingBlock}>
+              {isBlockRangeInvalid && (
+                <p className="text-sm text-destructive">
+                  A data/hora de término deve ser posterior à data/hora de início.
+                </p>
+              )}
+              <Button className="w-full" variant="destructive" onClick={createBlock} disabled={creatingBlock || isBlockRangeInvalid}>
                 {creatingBlock ? 'Bloqueando...' : 'Confirmar Bloqueio de Horário'}
               </Button>
             </div>
@@ -1387,7 +1395,7 @@ export function ProDashboard({
 
         {/* MODAL EDITAR CLIENTE */}
         <Dialog open={!!editingClient} onOpenChange={(open) => !open && setEditingClient(null)}>
-          <DialogContent>
+          <DialogContent className="max-h-[90vh] overflow-y-auto">
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2">
                 <Edit className="h-5 w-5 text-primary" /> Editar Cadastro do Cliente
@@ -1418,7 +1426,7 @@ export function ProDashboard({
 
         {/* MODAL EDITAR PROCEDIMENTO */}
         <Dialog open={!!editingService} onOpenChange={(open) => !open && setEditingService(null)}>
-          <DialogContent>
+          <DialogContent className="max-h-[90vh] overflow-y-auto">
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2">
                 <Edit className="h-5 w-5 text-primary" /> Editar Meu Procedimento
@@ -1436,22 +1444,11 @@ export function ProDashboard({
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label className="text-primary font-semibold">⏱️ Duração (minutos)</Label>
-                  <Input
-                    type="number"
-                    min={5}
-                    step={5}
-                    value={editServiceDuration}
-                    onChange={(e) => setEditServiceDuration(Number(e.target.value))}
-                  />
+                  <Input type="text" inputMode="numeric" value={editServiceDuration} onChange={(e) => setEditServiceDuration(e.target.value)} />
                 </div>
                 <div className="space-y-2">
                   <Label>Preço (R$)</Label>
-                  <Input
-                    type="number"
-                    step="0.01"
-                    value={editServicePrice}
-                    onChange={(e) => setEditServicePrice(Number(e.target.value))}
-                  />
+                  <Input type="text" inputMode="decimal" value={editServicePrice} onChange={(e) => setEditServicePrice(e.target.value)} />
                 </div>
               </div>
               <div className="pt-2 flex justify-end gap-2">

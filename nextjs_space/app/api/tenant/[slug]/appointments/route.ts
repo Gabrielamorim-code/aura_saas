@@ -44,16 +44,32 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
   if (!tenant) return NextResponse.json({ error: 'Salão não encontrado' }, { status: 404 })
 
   try {
-    const { professionalId, serviceId, date, startTime, clientId } = await request.json()
+    const { professionalId, serviceId, date, startTime, clientId, notes, couponId } = await request.json()
 
-    if (!professionalId || !serviceId || !date || !startTime) {
+    if (!professionalId || !serviceId || typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date) || typeof startTime !== 'string' || !/^\d{2}:\d{2}$/.test(startTime)) {
       return NextResponse.json({ error: 'Profissional, serviço, data e horário são obrigatórios' }, { status: 400 })
     }
 
-    const service = await prisma.service.findUnique({ where: { id: serviceId } })
-    if (!service) return NextResponse.json({ error: 'Serviço não encontrado' }, { status: 404 })
+    const service = await prisma.service.findFirst({ where: { id: serviceId, tenantId: tenant.id, professionalId, active: true } })
+    if (!service) return NextResponse.json({ error: 'Serviço ativo não encontrado para este profissional' }, { status: 404 })
+    const professional = await prisma.professional.findFirst({ where: { id: professionalId, tenantId: tenant.id, active: true } })
+    if (!professional) return NextResponse.json({ error: 'Profissional não encontrado neste estabelecimento' }, { status: 404 })
 
-    const targetClientId = clientId || session.user.id
+    const role = (session.user as { role?: string }).role
+    const user = session.user as { id: string; tenantSlug?: string; professionalId?: string }
+    if (
+      !['CLIENT', 'PROFESSIONAL', 'ADMIN', 'SUPER_ADMIN'].includes(role ?? '') ||
+      (role === 'ADMIN' && user.tenantSlug !== slug) ||
+      (role === 'PROFESSIONAL' && user.professionalId !== professionalId)
+    ) {
+      return NextResponse.json({ error: 'Não autorizado para este estabelecimento ou profissional' }, { status: 403 })
+    }
+    if (role === 'CLIENT' && clientId && clientId !== session.user.id) {
+      return NextResponse.json({ error: 'Não é permitido agendar para outro cliente' }, { status: 403 })
+    }
+    const targetClientId = role === 'CLIENT' ? session.user.id : (clientId || session.user.id)
+    const targetClient = await prisma.user.findFirst({ where: { id: targetClientId, tenantId: tenant.id, role: 'CLIENT' } })
+    if (!targetClient) return NextResponse.json({ error: 'Cliente não encontrado neste estabelecimento' }, { status: 404 })
     const startMinutes = timeToMinutes(startTime)
     const duration = service.duration || 60
     const endMinutes = startMinutes + duration
@@ -66,6 +82,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
     const [dy, dm, dd] = date.split('-').map(Number)
     // Salvar no banco usando Date UTC para consistência (mesmo padrão do available-slots)
     const targetDate = new Date(Date.UTC(dy, dm - 1, dd, 0, 0, 0))
+    if (!Number.isFinite(targetDate.getTime()) || targetDate.toISOString().slice(0, 10) !== date) {
+      return NextResponse.json({ error: 'Data inválida' }, { status: 400 })
+    }
 
     // Janela de busca UTC ±1 dia para garantir que fuso não exclua registros do dia
     const searchMin = new Date(Date.UTC(dy, dm - 1, dd - 1, 0, 0, 0))
@@ -121,21 +140,57 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
       )
     }
 
-    const appt = await prisma.appointment.create({
-      data: {
-        clientId: targetClientId,
-        professionalId,
-        serviceId,
-        tenantId: tenant.id,
-        date: targetDate,
-        startTime,
-        endTime,
-        status: 'CONFIRMED',
-      },
+    let coupon: Awaited<ReturnType<typeof prisma.coupon.findFirst>> = null
+    if (couponId) {
+      coupon = await prisma.coupon.findFirst({
+        where: {
+          id: couponId,
+          tenantId: tenant.id,
+          professionalId,
+          active: true,
+          OR: [{ validUntil: null }, { validUntil: { gte: new Date() } }],
+        },
+      })
+      if (!coupon || (coupon.maxUses !== null && coupon.usedCount >= coupon.maxUses)) {
+        return NextResponse.json({ error: 'O cupom não é mais válido ou não possui usos disponíveis' }, { status: 400 })
+      }
+    }
+
+    const appt = await prisma.$transaction(async (transaction) => {
+      if (coupon) {
+        const couponUpdate = await transaction.coupon.updateMany({
+          where: {
+            id: coupon.id,
+            tenantId: tenant.id,
+            active: true,
+            OR: [{ validUntil: null }, { validUntil: { gte: new Date() } }],
+            ...(coupon.maxUses !== null ? { usedCount: { lt: coupon.maxUses } } : {}),
+          },
+          data: { usedCount: { increment: 1 } },
+        })
+        if (couponUpdate.count !== 1) throw new Error('COUPON_UNAVAILABLE')
+      }
+      return transaction.appointment.create({
+        data: {
+          clientId: targetClientId,
+          professionalId,
+          serviceId,
+          tenantId: tenant.id,
+          date: targetDate,
+          startTime,
+          endTime,
+          status: 'PENDING',
+          notes: typeof notes === 'string' ? notes.trim() || null : null,
+          couponId: coupon?.id ?? null,
+        },
+      })
     })
 
     return NextResponse.json(appt)
   } catch (e: any) {
+    if (e?.message === 'COUPON_UNAVAILABLE') {
+      return NextResponse.json({ error: 'O cupom não possui usos disponíveis' }, { status: 409 })
+    }
     console.error('Create appointment error:', e)
     return NextResponse.json({ error: 'Erro ao criar agendamento' }, { status: 500 })
   }

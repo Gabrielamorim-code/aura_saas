@@ -7,11 +7,22 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
   const session = await auth()
   if (!session?.user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 })
   const { slug } = await params
+  const user = session.user as { role?: string; tenantSlug?: string; professionalId?: string }
+  if (
+    !['PROFESSIONAL', 'ADMIN', 'SUPER_ADMIN'].includes(user.role ?? '') ||
+    (user.role === 'ADMIN' && user.tenantSlug !== slug)
+  ) {
+    return NextResponse.json({ error: 'Não autorizado para este estabelecimento' }, { status: 403 })
+  }
   const tenant = await prisma.tenant.findUnique({ where: { slug } })
   if (!tenant) return NextResponse.json({ error: 'Salão não encontrado' }, { status: 404 })
 
   const url = new URL(request.url)
-  const proId = url.searchParams.get('professionalId')
+  const requestedProId = url.searchParams.get('professionalId')
+  if (user.role === 'PROFESSIONAL' && requestedProId && requestedProId !== user.professionalId) {
+    return NextResponse.json({ error: 'Não autorizado para este profissional' }, { status: 403 })
+  }
+  const proId = user.role === 'PROFESSIONAL' ? user.professionalId : requestedProId
   const where: any = { tenantId: tenant.id }
   if (proId) where.professionalId = proId
 
@@ -27,6 +38,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
   const session = await auth()
   if (!session?.user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 })
   const { slug } = await params
+  const user = session.user as { role?: string; tenantSlug?: string; professionalId?: string }
+  if (
+    !['PROFESSIONAL', 'ADMIN', 'SUPER_ADMIN'].includes(user.role ?? '') ||
+    (user.role === 'ADMIN' && user.tenantSlug !== slug)
+  ) {
+    return NextResponse.json({ error: 'Não autorizado para este estabelecimento' }, { status: 403 })
+  }
   const tenant = await prisma.tenant.findUnique({ where: { slug } })
   if (!tenant) return NextResponse.json({ error: 'Salão não encontrado' }, { status: 404 })
 
@@ -35,13 +53,26 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
     if (!professionalId || !startDate || !endDate) {
       return NextResponse.json({ error: 'Profissional, data/hora inicial e final são obrigatórios' }, { status: 400 })
     }
+    const startsAt = new Date(startDate)
+    const endsAt = new Date(endDate)
+    if (!Number.isFinite(startsAt.getTime()) || !Number.isFinite(endsAt.getTime()) || endsAt <= startsAt) {
+      return NextResponse.json(
+        { error: 'A data/hora de término deve ser posterior à data/hora de início.' },
+        { status: 400 },
+      )
+    }
+    const professional = await prisma.professional.findFirst({ where: { id: professionalId, tenantId: tenant.id } })
+    if (!professional) return NextResponse.json({ error: 'Profissional não encontrado neste estabelecimento' }, { status: 404 })
+    if (user.role === 'PROFESSIONAL' && user.professionalId !== professionalId) {
+      return NextResponse.json({ error: 'Não autorizado para este profissional' }, { status: 403 })
+    }
 
     const block = await prisma.scheduleBlock.create({
       data: {
         professionalId,
         tenantId: tenant.id,
-        startDate: new Date(startDate),
-        endDate: new Date(endDate),
+        startDate: startsAt,
+        endDate: endsAt,
         reason: reason || 'Bloqueio de agenda / Intervalo',
       },
     })

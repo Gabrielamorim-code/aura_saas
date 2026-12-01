@@ -4,8 +4,13 @@ import { InviteSignupForm } from './invite-signup-form'
 
 export const metadata = { title: 'Cadastro por Convite' }
 
-export default async function InviteRegisterPage({ params }: { params: Promise<{ token: string }> }) {
+export default async function InviteRegisterPage({ params, searchParams }: {
+  params: Promise<{ token: string }>
+  searchParams: Promise<{ coupon?: string | string[] }>
+}) {
   const { token } = await params
+  const { coupon: couponParam } = await searchParams
+  const couponCode = Array.isArray(couponParam) ? couponParam[0] : couponParam
   const invite = await prisma.inviteLink.findUnique({
     where: { token },
     include: { tenant: true },
@@ -13,5 +18,19 @@ export default async function InviteRegisterPage({ params }: { params: Promise<{
   if (!invite || (invite.expiresAt && invite.expiresAt < new Date())) {
     notFound()
   }
-  return <InviteSignupForm tenantName={invite?.tenant?.name ?? 'Salão'} inviteToken={token} />
+  const foundCoupon = couponCode ? await prisma.coupon.findFirst({
+    where: {
+      tenantId: invite.tenantId,
+      code: couponCode.toUpperCase(),
+      active: true,
+      OR: [{ validUntil: null }, { validUntil: { gte: new Date() } }],
+    },
+  }) : null
+  const coupon = foundCoupon && (foundCoupon.maxUses === null || foundCoupon.usedCount < foundCoupon.maxUses) ? foundCoupon : null
+  const couponDescription = coupon
+    ? coupon.type === 'PERCENT'
+      ? `${coupon.value}% de desconto`
+      : `R$ ${coupon.value.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} de desconto`
+    : null
+  return <InviteSignupForm tenantName={invite?.tenant?.name ?? 'Salão'} inviteToken={token} couponCode={coupon?.code ?? null} couponDescription={couponDescription} />
 }

@@ -23,6 +23,10 @@ export default async function TenantAdminPage({ params }: { params: Promise<{ sl
         include: { professional: { include: { user: { select: { name: true } } } } },
         orderBy: [{ professionalId: 'asc' }, { dayOfWeek: 'asc' }],
       },
+      coupons: {
+        where: { active: true, OR: [{ validUntil: null }, { validUntil: { gte: new Date() } }] },
+        orderBy: { createdAt: 'desc' },
+      },
     },
   })
   if (!tenant) redirect('/')
@@ -133,6 +137,13 @@ export default async function TenantAdminPage({ params }: { params: Promise<{ sl
         dayOfWeek: sch.dayOfWeek,
         startTime: sch.startTime,
         endTime: sch.endTime,
+      }))}
+      inviteCoupons={(tenant.coupons || []).filter((coupon) => coupon.maxUses === null || coupon.usedCount < coupon.maxUses).map((coupon) => ({
+        id: coupon.id,
+        code: coupon.code,
+        type: coupon.type,
+        value: coupon.value,
+        professionalId: coupon.professionalId,
       }))}
     />
   )

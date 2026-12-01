@@ -36,7 +36,7 @@ export default async function ProPage({ params }: { params: Promise<{ slug: stri
   }
 
   const currentPro = await prisma.professional.findUnique({
-    where: { id: proId },
+    where: { id: proId, tenantId: tenant.id },
     include: { user: true },
   })
   if (!currentPro) redirect('/login')
@@ -50,7 +50,7 @@ export default async function ProPage({ params }: { params: Promise<{ slug: stri
   weekStart.setDate(weekStart.getDate() - weekStart.getDay())
 
   // Busca dados RESTRITOS exclusivamente a este profissional
-  const [appointments, services, schedules, blocks, clients] = await Promise.all([
+  const [appointments, services, schedules, blocks, clients, coupons] = await Promise.all([
     prisma.appointment.findMany({
       where: { professionalId: proId, tenantId: tenant.id },
       include: {
@@ -84,6 +84,7 @@ export default async function ProPage({ params }: { params: Promise<{ slug: stri
       },
       orderBy: { name: 'asc' },
     }),
+    prisma.coupon.findMany({ where: { professionalId: proId, tenantId: tenant.id }, orderBy: { createdAt: 'desc' } }),
   ])
 
   return (
@@ -96,6 +97,7 @@ export default async function ProPage({ params }: { params: Promise<{ slug: stri
       specialties={currentPro.specialties ?? ''}
       appointments={appointments.map((a) => ({
         id: a.id,
+        clientId: a.clientId,
         clientName: a.client?.name ?? 'Cliente',
         clientPhone: a.client?.phone ?? '',
         clientEmail: a.client?.email ?? '',
@@ -106,6 +108,7 @@ export default async function ProPage({ params }: { params: Promise<{ slug: stri
         startTime: a.startTime,
         endTime: a.endTime,
         status: a.status,
+        notes: a.notes,
       }))}
       services={services.map((s) => ({
         id: s.id,
@@ -134,6 +137,16 @@ export default async function ProPage({ params }: { params: Promise<{ slug: stri
         phone: c.phone ?? '',
         createdAt: c.createdAt.toISOString(),
         isPrimary: c.primaryProId === proId,
+      }))}
+      coupons={coupons.map((coupon) => ({
+        id: coupon.id,
+        code: coupon.code,
+        type: coupon.type,
+        value: coupon.value,
+        validUntil: coupon.validUntil?.toISOString() ?? null,
+        maxUses: coupon.maxUses,
+        usedCount: coupon.usedCount,
+        active: coupon.active,
       }))}
     />
   )
