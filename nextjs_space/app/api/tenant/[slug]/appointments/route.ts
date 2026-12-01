@@ -229,10 +229,25 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
           notes: typeof notes === 'string' ? notes.trim() || null : null,
           couponId: coupon?.id ?? null,
         },
+        include: {
+          service: { select: { id: true, name: true, duration: true, price: true } },
+          professional: {
+            select: {
+              id: true,
+              user: { select: { name: true } },
+            },
+          },
+        },
       })
     }, { isolationLevel: 'Serializable' })
 
-    return NextResponse.json(appt)
+    return NextResponse.json({
+      ...appt,
+      professional: {
+        id: appt.professional.id,
+        name: appt.professional.user?.name ?? '',
+      },
+    })
   } catch (e: any) {
     if (e?.message === 'APPOINTMENT_TIME_PASSED') {
       return NextResponse.json(

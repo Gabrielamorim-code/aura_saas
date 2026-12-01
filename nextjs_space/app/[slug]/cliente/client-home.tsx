@@ -27,6 +27,7 @@ interface AppliedCoupon { id: string; code: string; type: 'PERCENT' | 'FIXED'; v
 export function ClientHome({ slug, tenantName, upcoming, past, lastProId, lastProName, professionals }: {
   slug: string; tenantName: string; upcoming: Appt[]; past: Appt[]; lastProId: string | null; lastProName: string | null; professionals: Pro[]
 }) {
+  const [upcomingAppointments, setUpcomingAppointments] = useState(upcoming)
   const [step, setStep] = useState<'idle' | 'pro' | 'service' | 'date' | 'confirm'>('idle')
   const [selPro, setSelPro] = useState<string>(() => {
     const remembered = professionals.find((professional) => professional.id === lastProId && professional.services.length > 0)
@@ -72,7 +73,11 @@ export function ClientHome({ slug, tenantName, upcoming, past, lastProId, lastPr
     }
   }, [selDate, today])
 
-  const statusLabel: Record<string, string> = { PENDING: 'Pendente', CONFIRMED: 'Confirmado', IN_PROGRESS: 'Em atendimento', COMPLETED: 'Concluído', CANCELLED: 'Cancelado' }
+  const statusLabel: Record<string, string> = { PENDING: 'Pendente de confirmação', CONFIRMED: 'Confirmado', IN_PROGRESS: 'Em atendimento', COMPLETED: 'Concluído', CANCELLED: 'Cancelado' }
+
+  useEffect(() => {
+    setUpcomingAppointments(upcoming)
+  }, [upcoming])
 
   function startBooking(proId?: string) {
     if (proId && professionals.some((professional) => professional.id === proId && professional.services.length > 0)) {
@@ -129,6 +134,18 @@ export function ClientHome({ slug, tenantName, upcoming, past, lastProId, lastPr
         }),
       })
       if (res.ok) {
+        const created = await res.json()
+        const nextAppointment: Appt = {
+          id: created.id,
+          proName: created.professional?.name ?? selectedPro?.name ?? '',
+          serviceName: created.service?.name ?? selectedService?.name ?? '',
+          date: created.date,
+          startTime: created.startTime,
+          status: created.status,
+        }
+        setUpcomingAppointments((current) => [...current, nextAppointment].sort(
+          (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime(),
+        ))
         toast.success('Agendamento enviado! Aguarde a confirmação do profissional.')
         setStep('idle')
         setCouponCode('')
@@ -156,9 +173,30 @@ export function ClientHome({ slug, tenantName, upcoming, past, lastProId, lastPr
         toast.error(data?.error ?? 'Não foi possível cancelar o agendamento')
         return
       }
+      setUpcomingAppointments((current) => current.filter((appointment) => appointment.id !== id))
       toast.success('Agendamento cancelado')
       router.refresh()
     } catch { toast.error('Erro') }
+  }
+
+  async function confirmAppt(id: string) {
+    try {
+      const response = await fetch(`/api/tenant/${slug}/appointments/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: 'CONFIRMED' }),
+      })
+      if (!response.ok) {
+        const data = await response.json()
+        toast.error(data?.error ?? 'Não foi possível confirmar o agendamento')
+        return
+      }
+      setUpcomingAppointments((current) => current.map((appointment) => (
+        appointment.id === id ? { ...appointment, status: 'CONFIRMED' } : appointment
+      )))
+      toast.success('Agendamento confirmado')
+      router.refresh()
+    } catch { toast.error('Erro ao confirmar o agendamento') }
   }
 
   return (
@@ -326,17 +364,27 @@ export function ClientHome({ slug, tenantName, upcoming, past, lastProId, lastPr
         <Card>
           <CardHeader><CardTitle>Próximos Agendamentos</CardTitle></CardHeader>
           <CardContent>
-            {(upcoming?.length ?? 0) === 0 ? <p className="text-sm text-muted-foreground">Nenhum agendamento próximo</p> : (
+            {(upcomingAppointments?.length ?? 0) === 0 ? <p className="text-sm text-muted-foreground">Nenhum agendamento próximo</p> : (
               <div className="space-y-3">
-                {(upcoming ?? []).map((a: Appt) => (
-                  <div key={a.id} className="flex items-center justify-between rounded-lg bg-muted/50 p-3">
+                {(upcomingAppointments ?? []).map((a: Appt) => (
+                  <div key={a.id} className="flex flex-col gap-3 rounded-lg bg-muted/50 p-3 sm:flex-row sm:items-center sm:justify-between">
                     <div>
                       <p className="font-medium">{a.serviceName}</p>
                       <p className="text-xs text-muted-foreground">{a.proName} · <SafeDate date={a.date} options={{ dateStyle: 'short' }} /> {a.startTime}</p>
                     </div>
                     <div className="flex items-center gap-2">
-                      <Badge variant="secondary">{statusLabel[a.status ?? ''] ?? a.status}</Badge>
-                      <Button variant="ghost" size="sm" className="text-destructive" onClick={() => cancelAppt(a.id)}>Cancelar</Button>
+                      <Badge
+                        variant={a.status === 'PENDING' ? 'outline' : 'secondary'}
+                        className={a.status === 'PENDING' ? 'border-amber-500/50 bg-amber-500/10 text-amber-700 dark:text-amber-300' : ''}
+                      >
+                        {statusLabel[a.status ?? ''] ?? a.status}
+                      </Badge>
+                      {a.status === 'PENDING' && (
+                        <Button variant="outline" size="sm" onClick={() => confirmAppt(a.id)}>Confirmar</Button>
+                      )}
+                      {['PENDING', 'CONFIRMED'].includes(a.status ?? '') && (
+                        <Button variant="ghost" size="sm" className="text-destructive" onClick={() => cancelAppt(a.id)}>Cancelar</Button>
+                      )}
                     </div>
                   </div>
                 ))}
