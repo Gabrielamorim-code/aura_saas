@@ -1,16 +1,18 @@
 import { auth } from '@/auth'
 import { redirect } from 'next/navigation'
 import { prisma } from '@/lib/db'
+import { getRoleHome } from '@/lib/auth-redirect'
 import { TenantAdminDashboard } from './dashboard'
 
 export default async function TenantAdminPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params
   const session = await auth()
   if (!session?.user) redirect('/login')
-  const role = (session.user as any)?.role
-  const tenantSlug = (session.user as any)?.tenantSlug
-  if (role !== 'ADMIN' && role !== 'SUPER_ADMIN') redirect('/login')
-  if (role === 'ADMIN' && tenantSlug !== slug) redirect('/login')
+  const user = session.user as { role?: string; tenantSlug?: string | null }
+  const role = user.role
+  const roleHome = getRoleHome(role, user.tenantSlug) ?? '/login'
+  if (role !== 'ADMIN' && role !== 'SUPER_ADMIN') redirect(roleHome)
+  if (role === 'ADMIN' && user.tenantSlug !== slug) redirect(roleHome)
 
   const tenant = await prisma.tenant.findUnique({
     where: { slug },
@@ -29,7 +31,7 @@ export default async function TenantAdminPage({ params }: { params: Promise<{ sl
       },
     },
   })
-  if (!tenant) redirect('/')
+  if (!tenant) redirect('/login')
 
   const now = new Date()
   const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate())

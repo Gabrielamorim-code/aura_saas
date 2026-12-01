@@ -1,13 +1,16 @@
 import { auth } from '@/auth'
 import { redirect } from 'next/navigation'
 import { prisma } from '@/lib/db'
+import { getRoleHome } from '@/lib/auth-redirect'
 import { SuperAdminDashboard } from './dashboard'
 
 export const metadata = { title: 'Super Admin' }
 
 export default async function AdminPage() {
   const session = await auth()
-  if (!session?.user || (session.user as any)?.role !== 'SUPER_ADMIN') redirect('/login')
+  if (!session?.user) redirect('/login')
+  const user = session.user as { role?: string; tenantSlug?: string | null }
+  if (user.role !== 'SUPER_ADMIN') redirect(getRoleHome(user.role, user.tenantSlug) ?? '/login')
 
   const tenants = await prisma.tenant.findMany({
     orderBy: { createdAt: 'desc' },

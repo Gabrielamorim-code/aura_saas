@@ -1,15 +1,18 @@
 import { auth } from '@/auth'
 import { redirect } from 'next/navigation'
 import { prisma } from '@/lib/db'
+import { getRoleHome } from '@/lib/auth-redirect'
 import { SettingsForm } from './settings-form'
 
 export default async function SettingsPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params
   const session = await auth()
   if (!session?.user) redirect('/login')
-  const role = (session.user as any)?.role
-  if (role !== 'ADMIN' && role !== 'SUPER_ADMIN') redirect('/login')
+  const user = session.user as { role?: string; tenantSlug?: string | null }
+  const roleHome = getRoleHome(user.role, user.tenantSlug) ?? '/login'
+  if (user.role !== 'ADMIN' && user.role !== 'SUPER_ADMIN') redirect(roleHome)
+  if (user.role === 'ADMIN' && user.tenantSlug !== slug) redirect(roleHome)
   const tenant = await prisma.tenant.findUnique({ where: { slug } })
-  if (!tenant) redirect('/')
+  if (!tenant) redirect('/login')
   return <SettingsForm slug={slug} name={tenant.name} phone={tenant.phone ?? ''} address={tenant.address ?? ''} inactivityDays={tenant.inactivityDays} />
 }

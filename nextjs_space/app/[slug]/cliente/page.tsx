@@ -2,17 +2,19 @@ import { auth } from '@/auth'
 import { redirect } from 'next/navigation'
 import { prisma } from '@/lib/db'
 import { getSaoPauloDateTime } from '@/lib/sao-paulo-time'
+import { getRoleHome } from '@/lib/auth-redirect'
 import { ClientHome } from './client-home'
 
 export default async function ClientePage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params
   const session = await auth()
   if (!session?.user) redirect(`/login`)
-  const role = (session.user as any)?.role
-  if (role !== 'CLIENT' && role !== 'SUPER_ADMIN') redirect('/login')
+  const user = session.user as { role?: string; tenantSlug?: string | null }
+  const roleHome = getRoleHome(user.role, user.tenantSlug) ?? '/login'
+  if (user.role !== 'CLIENT' || user.tenantSlug !== slug) redirect(roleHome)
 
   const tenant = await prisma.tenant.findUnique({ where: { slug } })
-  if (!tenant) redirect('/')
+  if (!tenant) redirect('/login')
 
   const userId = session.user.id
   const todayInSaoPaulo = getSaoPauloDateTime().date

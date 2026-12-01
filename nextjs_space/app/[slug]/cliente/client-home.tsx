@@ -43,6 +43,7 @@ export function ClientHome({ slug, tenantName, upcoming, past, lastProId, lastPr
   const [couponError, setCouponError] = useState<string | null>(null)
   const [notes, setNotes] = useState('')
   const [today, setToday] = useState(() => getSaoPauloDateTime().date)
+  const [signingOut, setSigningOut] = useState(false)
   const router = useRouter()
 
   const selectedPro = professionals?.find((p: Pro) => p.id === selPro)
@@ -74,6 +75,19 @@ export function ClientHome({ slug, tenantName, upcoming, past, lastProId, lastPr
   }, [selDate, today])
 
   const statusLabel: Record<string, string> = { PENDING: 'Pendente de confirmação', CONFIRMED: 'Confirmado', IN_PROGRESS: 'Em atendimento', COMPLETED: 'Concluído', CANCELLED: 'Cancelado' }
+
+  async function handleSignOut() {
+    if (signingOut) return
+    setSigningOut(true)
+    try {
+      await signOut({ redirect: false })
+      window.location.replace('/login')
+    } catch (error) {
+      console.error('Sign out error:', error)
+      toast.error('Não foi possível encerrar a sessão. Tente novamente.')
+      setSigningOut(false)
+    }
+  }
 
   useEffect(() => {
     setUpcomingAppointments(upcoming)
@@ -211,7 +225,9 @@ export function ClientHome({ slug, tenantName, upcoming, past, lastProId, lastPr
           <div className="flex items-center gap-2">
             <ThemeToggle />
             <Link href={`/${slug}/cliente/perfil`}><Button variant="ghost" size="icon"><User className="h-4 w-4" /></Button></Link>
-            <Button variant="ghost" size="sm" onClick={async () => { await signOut({ redirect: false }); window.location.href = '/login' }}><LogOut className="h-4 w-4" /></Button>
+            <Button variant="ghost" size="sm" onClick={handleSignOut} disabled={signingOut} aria-label="Sair">
+              <LogOut className="h-4 w-4" />
+            </Button>
           </div>
         </div>
       </header>

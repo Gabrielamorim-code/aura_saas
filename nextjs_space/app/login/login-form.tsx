@@ -2,7 +2,6 @@
 
 import { useState } from 'react'
 import { signIn } from 'next-auth/react'
-import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -12,13 +11,13 @@ import { Sparkles, Mail, Lock, Eye, EyeOff } from 'lucide-react'
 import Link from 'next/link'
 import { toast } from 'sonner'
 import { motion } from 'framer-motion'
+import { getRoleHome } from '@/lib/auth-redirect'
 
 export function LoginForm() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPass, setShowPass] = useState(false)
   const [loading, setLoading] = useState(false)
-  const router = useRouter()
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -26,24 +25,25 @@ export function LoginForm() {
     setLoading(true)
     try {
       const res = await signIn('credentials', { email, password, redirect: false })
-      if (res?.error) {
+      if (!res?.ok || res.error) {
         toast.error('Email ou senha incorretos')
       } else {
-        toast.success('Bem-vindo de volta!')
-        // Fetch session to get role redirect
-        const sessionRes = await fetch('/api/auth/session')
+        const sessionRes = await fetch('/api/auth/session', {
+          cache: 'no-store',
+          credentials: 'same-origin',
+        })
+        if (!sessionRes.ok) throw new Error('Não foi possível carregar a sessão atualizada')
         const session = await sessionRes.json()
-        const role = session?.user?.role
-        const slug = session?.user?.tenantSlug
-        if (role === 'SUPER_ADMIN') router.push('/admin')
-        else if (role === 'ADMIN' && slug) router.push(`/${slug}/admin`)
-        else if (role === 'PROFESSIONAL' && slug) router.push(`/${slug}/pro`)
-        else if (role === 'CLIENT' && slug) router.push(`/${slug}/cliente`)
-        else router.push('/')
-        router.refresh()
+        const destination = getRoleHome(session?.user?.role, session?.user?.tenantSlug)
+        if (!destination) {
+          toast.error('Não foi possível determinar o perfil desta conta')
+          return
+        }
+        toast.success('Bem-vindo de volta!')
+        window.location.replace(destination)
       }
     } catch {
-      toast.error('Erro ao fazer login')
+      toast.error('Não foi possível concluir o login. Tente novamente.')
     } finally {
       setLoading(false)
     }

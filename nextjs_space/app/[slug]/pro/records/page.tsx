@@ -1,17 +1,25 @@
 import { auth } from '@/auth'
 import { redirect } from 'next/navigation'
 import { prisma } from '@/lib/db'
+import { getRoleHome } from '@/lib/auth-redirect'
 import { RecordsView } from './records-view'
 
 export default async function RecordsPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params
   const session = await auth()
-  if (!session?.user || (session.user as any)?.role !== 'PROFESSIONAL') redirect('/login')
-  const proId = (session.user as any)?.professionalId
-  if (!proId) redirect('/login')
+  if (!session?.user) redirect('/login')
+  const user = session.user as { role?: string; tenantSlug?: string | null; professionalId?: string | null }
+  const roleHome = getRoleHome(user.role, user.tenantSlug) ?? '/login'
+  if (!['PROFESSIONAL', 'ADMIN'].includes(user.role ?? '') || user.tenantSlug !== slug) redirect(roleHome)
+  const tenant = await prisma.tenant.findUnique({ where: { slug }, select: { id: true } })
+  if (!tenant) redirect('/login')
+  const proId = user.role === 'PROFESSIONAL'
+    ? user.professionalId
+    : (await prisma.professional.findFirst({ where: { tenantId: tenant.id }, select: { id: true } }))?.id
+  if (!proId) redirect(roleHome)
 
   const records = await prisma.clientRecord.findMany({
-    where: { professionalId: proId },
+    where: { professionalId: proId, tenantId: tenant.id },
     include: { client: { select: { name: true } }, appointment: { select: { date: true, startTime: true } } },
     orderBy: { createdAt: 'desc' },
     take: 50,

@@ -1,23 +1,22 @@
 import { auth } from '@/auth'
 import { redirect } from 'next/navigation'
 import { prisma } from '@/lib/db'
+import { getRoleHome } from '@/lib/auth-redirect'
 import { ServicesPage } from './services-client'
 
 export default async function ProServicesPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params
   const session = await auth()
   if (!session?.user) redirect('/login')
-  const role = (session.user as any)?.role
-  let proId = (session.user as any)?.professionalId
-  if (role !== 'PROFESSIONAL' && role !== 'SUPER_ADMIN') redirect('/login')
+  const user = session.user as { role?: string; tenantSlug?: string | null; professionalId?: string | null }
+  const roleHome = getRoleHome(user.role, user.tenantSlug) ?? '/login'
+  if (!['PROFESSIONAL', 'ADMIN'].includes(user.role ?? '') || user.tenantSlug !== slug) redirect(roleHome)
 
   const tenant = await prisma.tenant.findUnique({ where: { slug } })
-  if (!tenant) redirect('/')
-
-  if (role === 'SUPER_ADMIN' && !proId) {
-    const firstPro = await prisma.professional.findFirst({ where: { tenantId: tenant.id } })
-    proId = firstPro?.id ?? null
-  }
+  if (!tenant) redirect('/login')
+  const proId = user.role === 'PROFESSIONAL'
+    ? user.professionalId
+    : (await prisma.professional.findFirst({ where: { tenantId: tenant.id }, select: { id: true } }))?.id
 
   if (!proId) {
     return (
@@ -28,6 +27,6 @@ export default async function ProServicesPage({ params }: { params: Promise<{ sl
     )
   }
 
-  const services = await prisma.service.findMany({ where: { professionalId: proId }, orderBy: { createdAt: 'desc' } })
+  const services = await prisma.service.findMany({ where: { professionalId: proId, tenantId: tenant.id }, orderBy: { createdAt: 'desc' } })
   return <ServicesPage slug={slug} proId={proId} services={services.map((s: any) => ({ id: s.id, name: s.name, description: s.description ?? '', duration: s.duration, price: s.price, active: s.active }))} />
 }
