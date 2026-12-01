@@ -1,36 +1,38 @@
 import { auth } from '@/auth'
 import { redirect } from 'next/navigation'
 import { prisma } from '@/lib/db'
+import { getRoleHome } from '@/lib/auth-redirect'
 import { ProDashboard } from './dashboard'
 
 export default async function ProPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params
   const session = await auth()
   if (!session?.user) redirect('/login')
-  const role = (session.user as any)?.role
-  let proId = (session.user as any)?.professionalId
-
-  if (role !== 'PROFESSIONAL' && role !== 'SUPER_ADMIN') redirect('/login')
+  const user = session.user as { role?: string; tenantSlug?: string | null; professionalId?: string | null }
+  const role = user.role
+  const roleHome = getRoleHome(role, user.tenantSlug) ?? '/login'
+  if (!['PROFESSIONAL', 'ADMIN'].includes(role ?? '') || user.tenantSlug !== slug) redirect(roleHome)
 
   const tenant = await prisma.tenant.findUnique({
     where: { slug },
   })
-  if (!tenant) redirect('/')
+  if (!tenant) redirect('/login')
 
-  // Se for SUPER_ADMIN, seleciona o primeiro profissional do tenant para permitir visualizar o painel
-  if (role === 'SUPER_ADMIN' && !proId) {
-    const firstPro = await prisma.professional.findFirst({
-      where: { tenantId: tenant.id },
-      include: { user: true },
-    })
-    proId = firstPro?.id ?? null
-  }
+  const proId = role === 'PROFESSIONAL'
+    ? user.professionalId
+    : (await prisma.professional.findFirst({
+        where: { tenantId: tenant.id },
+        select: { id: true },
+      }))?.id ?? null
 
   if (!proId) {
     return (
       <div className="p-8 text-center">
-        <p className="text-muted-foreground">Nenhum profissional cadastrado neste salão para exibir o painel.</p>
-        <a href={`/${slug}/admin`} className="text-primary underline mt-2 inline-block">Cadastrar profissionais no Admin</a>
+        <p className="text-muted-foreground">
+          {role === 'ADMIN'
+            ? 'Nenhum profissional cadastrado neste estabelecimento para exibir o painel.'
+            : 'Sua conta ainda não está vinculada a um profissional neste estabelecimento.'}
+        </p>
       </div>
     )
   }
@@ -39,7 +41,13 @@ export default async function ProPage({ params }: { params: Promise<{ slug: stri
     where: { id: proId, tenantId: tenant.id },
     include: { user: true },
   })
-  if (!currentPro) redirect('/login')
+  if (!currentPro) {
+    return (
+      <div className="p-8 text-center">
+        <p className="text-muted-foreground">Sua conta não está vinculada a um profissional ativo neste estabelecimento.</p>
+      </div>
+    )
+  }
 
   const now = new Date()
   const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate())

@@ -62,5 +62,14 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       }
       return session
     },
+    async redirect({ url, baseUrl }) {
+      try {
+        const base = new URL(baseUrl)
+        const destination = new URL(url, base)
+        return destination.origin === base.origin ? destination.toString() : baseUrl
+      } catch {
+        return baseUrl
+      }
+    },
   },
 })

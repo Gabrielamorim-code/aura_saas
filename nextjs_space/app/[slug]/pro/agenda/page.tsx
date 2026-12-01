@@ -1,23 +1,22 @@
 import { auth } from '@/auth'
 import { redirect } from 'next/navigation'
 import { prisma } from '@/lib/db'
+import { getRoleHome } from '@/lib/auth-redirect'
 import { AgendaView } from './agenda-view'
 
 export default async function AgendaPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params
   const session = await auth()
   if (!session?.user) redirect('/login')
-  const role = (session.user as any)?.role
-  let proId = (session.user as any)?.professionalId
-  if (role !== 'PROFESSIONAL' && role !== 'SUPER_ADMIN') redirect('/login')
+  const user = session.user as { role?: string; tenantSlug?: string | null; professionalId?: string | null }
+  const roleHome = getRoleHome(user.role, user.tenantSlug) ?? '/login'
+  if (!['PROFESSIONAL', 'ADMIN'].includes(user.role ?? '') || user.tenantSlug !== slug) redirect(roleHome)
 
   const tenant = await prisma.tenant.findUnique({ where: { slug } })
-  if (!tenant) redirect('/')
-
-  if (role === 'SUPER_ADMIN' && !proId) {
-    const firstPro = await prisma.professional.findFirst({ where: { tenantId: tenant.id } })
-    proId = firstPro?.id ?? null
-  }
+  if (!tenant) redirect('/login')
+  const proId = user.role === 'PROFESSIONAL'
+    ? user.professionalId
+    : (await prisma.professional.findFirst({ where: { tenantId: tenant.id }, select: { id: true } }))?.id
 
   if (!proId) {
     return (
@@ -34,11 +33,11 @@ export default async function AgendaPage({ params }: { params: Promise<{ slug: s
 
   const [appointments, schedules] = await Promise.all([
     prisma.appointment.findMany({
-      where: { professionalId: proId, date: { gte: start, lte: end } },
+      where: { professionalId: proId, tenantId: tenant.id, date: { gte: start, lte: end } },
       include: { service: true, client: { select: { id: true, name: true, phone: true } } },
       orderBy: { date: 'asc' },
     }),
-    prisma.schedule.findMany({ where: { professionalId: proId } }),
+    prisma.schedule.findMany({ where: { professionalId: proId, tenantId: tenant.id } }),
   ])
 
   return <AgendaView

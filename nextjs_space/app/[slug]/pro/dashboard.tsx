@@ -141,6 +141,20 @@ export function ProDashboard({
 }) {
   const [activeTab, setActiveTab] = useState<'overview' | 'appts_today' | 'appts_all' | 'clients' | 'services' | 'schedules' | 'blocks' | 'coupons' | 'new_booking'>('overview')
   const router = useRouter()
+  const [signingOut, setSigningOut] = useState(false)
+
+  async function handleSignOut() {
+    if (signingOut) return
+    setSigningOut(true)
+    try {
+      await signOut({ redirect: false })
+      window.location.replace('/login')
+    } catch (error) {
+      console.error('Sign out error:', error)
+      toast.error('Não foi possível encerrar a sessão. Tente novamente.')
+      setSigningOut(false)
+    }
+  }
 
   // Filtros
   const [apptSearch, setApptSearch] = useState('')
@@ -566,9 +580,10 @@ export function ProDashboard({
           variant="ghost"
           size="sm"
           className="w-full justify-start gap-2"
-          onClick={() => signOut({ redirectTo: '/' })}
+          onClick={handleSignOut}
+          disabled={signingOut}
         >
-          <LogOut className="h-4 w-4" /> Sair
+          <LogOut className="h-4 w-4" /> {signingOut ? 'Saindo...' : 'Sair'}
         </Button>
       </div>
     </div>
