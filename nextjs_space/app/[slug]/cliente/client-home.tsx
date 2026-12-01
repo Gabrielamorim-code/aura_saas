@@ -211,7 +211,7 @@ export function ClientHome({ slug, tenantName, upcoming, past, lastProId, lastPr
           <div className="flex items-center gap-2">
             <ThemeToggle />
             <Link href={`/${slug}/cliente/perfil`}><Button variant="ghost" size="icon"><User className="h-4 w-4" /></Button></Link>
-            <Button variant="ghost" size="sm" onClick={() => signOut({ redirectTo: '/' })}><LogOut className="h-4 w-4" /></Button>
+            <Button variant="ghost" size="sm" onClick={async () => { await signOut({ redirect: false }); window.location.href = '/login' }}><LogOut className="h-4 w-4" /></Button>
           </div>
         </div>
       </header>

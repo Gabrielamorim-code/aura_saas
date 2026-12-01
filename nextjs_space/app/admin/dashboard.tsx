@@ -283,7 +283,7 @@ export function SuperAdminDashboard({
           variant="ghost"
           size="sm"
           className="w-full justify-start gap-2"
-          onClick={() => signOut({ redirectTo: '/' })}
+          onClick={async () => { await signOut({ redirect: false }); window.location.href = '/login' }}
         >
           <LogOut className="h-4 w-4" /> Sair
         </Button>
