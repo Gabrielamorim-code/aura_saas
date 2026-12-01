@@ -1,6 +1,7 @@
 import { auth } from '@/auth'
 import { redirect } from 'next/navigation'
 import { prisma } from '@/lib/db'
+import { getSaoPauloDateTime } from '@/lib/sao-paulo-time'
 import { ClientHome } from './client-home'
 
 export default async function ClientePage({ params }: { params: Promise<{ slug: string }> }) {
@@ -14,12 +15,14 @@ export default async function ClientePage({ params }: { params: Promise<{ slug: 
   if (!tenant) redirect('/')
 
   const userId = session.user.id
+  const todayInSaoPaulo = getSaoPauloDateTime().date
+  const todayStart = new Date(`${todayInSaoPaulo}T00:00:00.000Z`)
 
   const [upcoming, past, lastPro] = await Promise.all([
     prisma.appointment.findMany({
-      where: { clientId: userId, tenantId: tenant.id, date: { gte: new Date() }, status: { in: ['PENDING', 'CONFIRMED'] } },
+      where: { clientId: userId, tenantId: tenant.id, date: { gte: todayStart }, status: { not: 'CANCELLED' } },
       include: { service: true, professional: { include: { user: { select: { name: true } } } } },
-      orderBy: { date: 'asc' }, take: 5,
+      orderBy: { date: 'asc' },
     }),
     prisma.appointment.findMany({
       where: { clientId: userId, tenantId: tenant.id, status: 'COMPLETED' },

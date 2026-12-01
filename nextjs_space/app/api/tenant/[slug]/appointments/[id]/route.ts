@@ -31,8 +31,14 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ sl
     if (data.status !== undefined && !allowedStatuses.includes(data.status)) {
       return NextResponse.json({ error: 'Status inválido' }, { status: 400 })
     }
-    if (role === 'CLIENT' && data.status !== 'CANCELLED') {
-      return NextResponse.json({ error: 'Clientes podem apenas cancelar agendamentos' }, { status: 403 })
+    if (role === 'CLIENT' && !['CONFIRMED', 'CANCELLED'].includes(data.status)) {
+      return NextResponse.json({ error: 'Clientes podem confirmar ou cancelar seus agendamentos' }, { status: 403 })
+    }
+    if (role === 'CLIENT' && data.status === 'CONFIRMED' && appointment.status !== 'PENDING') {
+      return NextResponse.json({ error: 'Apenas agendamentos pendentes podem ser confirmados' }, { status: 400 })
+    }
+    if (role === 'CLIENT' && data.status === 'CANCELLED' && !['PENDING', 'CONFIRMED'].includes(appointment.status)) {
+      return NextResponse.json({ error: 'Este agendamento não pode mais ser cancelado' }, { status: 400 })
     }
     const updateData = {
       ...(data.status !== undefined ? { status: data.status } : {}),
