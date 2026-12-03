@@ -113,7 +113,7 @@
   }
 
   [data-app-sidebar] [data-sidebar-nav] > button,
-  [data-app-sidebar] [data-sidebar-nav] > a > button {
+  [data-app-sidebar] [data-sidebar-nav] > a {
     justify-content: center;
     gap: 0;
     overflow: hidden;
@@ -125,11 +125,11 @@
   }
 
   [data-app-sidebar]:hover [data-sidebar-nav] > button,
-  [data-app-sidebar]:hover [data-sidebar-nav] > a > button,
+  [data-app-sidebar]:hover [data-sidebar-nav] > a,
   [data-app-sidebar]:focus-within [data-sidebar-nav] > button,
-  [data-app-sidebar]:focus-within [data-sidebar-nav] > a > button,
+  [data-app-sidebar]:focus-within [data-sidebar-nav] > a,
   [data-app-sidebar][data-expanded="true"] [data-sidebar-nav] > button,
-  [data-app-sidebar][data-expanded="true"] [data-sidebar-nav] > a > button {
+  [data-app-sidebar][data-expanded="true"] [data-sidebar-nav] > a {
     justify-content: flex-start;
     gap: 0.5rem;
     padding-left: 0.75rem;
@@ -137,23 +137,6 @@
     font-size: 0.875rem;
   }
 
-  [data-app-sidebar] [data-sidebar-footer] > button {
-    justify-content: center;
-    gap: 0;
-    padding-left: 0;
-    padding-right: 0;
-    font-size: 0;
-  }
-
-  [data-app-sidebar]:hover [data-sidebar-footer] > button,
-  [data-app-sidebar]:focus-within [data-sidebar-footer] > button,
-  [data-app-sidebar][data-expanded="true"] [data-sidebar-footer] > button {
-    justify-content: flex-start;
-    gap: 0.5rem;
-    padding-left: 0.75rem;
-    padding-right: 0.75rem;
-    font-size: 0.875rem;
-  }
 }
 
 /* Gold gradient utilities */

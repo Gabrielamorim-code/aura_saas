@@ -1,23 +1,19 @@
 'use client'
 
-import { useState, useMemo } from 'react'
+import { useEffect, useState, useMemo } from 'react'
 import { motion } from 'framer-motion'
-import { AppShell } from '@/components/layouts/app-shell'
 import { PageHeader } from '@/components/layouts/page-header'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { ThemeToggle } from '@/components/theme-toggle'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import {
   CalendarDays,
   Users,
-  Sparkles,
-  LogOut,
   Scissors,
   Clock,
   Plus,
@@ -31,11 +27,9 @@ import {
   CheckCircle2,
   Trash2,
   Tag,
-  MessageSquare,
 } from 'lucide-react'
-import { signOut } from 'next-auth/react'
 import { toast } from 'sonner'
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { SafeDate } from '@/components/safe-format'
 import { CalendarTimePicker } from '@/components/calendar-time-picker'
@@ -44,6 +38,11 @@ import { AppointmentActions } from '@/components/appointment-actions'
 import { CouponsClient } from './coupons/coupons-client'
 import { InviteLinkDialog } from '@/components/invite-link-dialog'
 import { parseDecimalInput } from '@/lib/number-format'
+import {
+  ProfessionalPanelShell,
+  type ProfessionalDashboardTab,
+  type ProfessionalPanelSection,
+} from '@/components/layouts/professional-panel-shell'
 
 interface ApptRow {
   id: string
@@ -116,6 +115,7 @@ const appointmentStatusLabel: Record<string, string> = {
 
 export function ProDashboard({
   slug,
+  initialTab,
   tenantName,
   proId,
   proName,
@@ -129,6 +129,7 @@ export function ProDashboard({
   coupons,
 }: {
   slug: string
+  initialTab: ProfessionalDashboardTab
   tenantName: string
   proId: string
   proName: string
@@ -141,30 +142,51 @@ export function ProDashboard({
   clients: ClientRow[]
   coupons: CouponRow[]
 }) {
-  const [activeTab, setActiveTab] = useState<'overview' | 'appts_today' | 'appts_all' | 'clients' | 'services' | 'schedules' | 'blocks' | 'coupons' | 'new_booking'>('overview')
+  const [activeTab, setActiveTab] = useState<ProfessionalDashboardTab>(initialTab)
   const router = useRouter()
-  const [signingOut, setSigningOut] = useState(false)
+  const searchParams = useSearchParams()
+  const queryTab = searchParams.get('tab')
+
+  useEffect(() => {
+    const dashboardTabs: ProfessionalDashboardTab[] = [
+      'overview', 'appts_today', 'appts_all', 'clients', 'services',
+      'schedules', 'blocks', 'coupons', 'new_booking',
+    ]
+    setActiveTab(
+      queryTab && dashboardTabs.includes(queryTab as ProfessionalDashboardTab)
+        ? queryTab as ProfessionalDashboardTab
+        : 'overview',
+    )
+  }, [queryTab])
+
+  function selectDashboardTab(tab: ProfessionalDashboardTab) {
+    setActiveTab(tab)
+    const href = tab === 'overview' ? `/${slug}/pro` : `/${slug}/pro?tab=${tab}`
+    router.replace(href, { scroll: false })
+  }
 
   function navigateDashboardTab(value: string) {
-    if (value === 'messages') {
+    if (value === 'messages') router.push(`/${slug}/pro/messages`)
+    else selectDashboardTab(value as ProfessionalDashboardTab)
+  }
+
+  function navigateSidebar(section: ProfessionalPanelSection) {
+    if (section === 'messages') {
       router.push(`/${slug}/pro/messages`)
       return
     }
-    setActiveTab(value as typeof activeTab)
-  }
-
-  async function handleSignOut() {
-    if (signingOut) return
-    setSigningOut(true)
-    try {
-      await signOut({ redirect: false })
-      window.location.replace('/login')
-    } catch (error) {
-      console.error('Sign out error:', error)
-      toast.error('Não foi possível encerrar a sessão. Tente novamente.')
-      setSigningOut(false)
+    if (section === 'agenda') {
+      router.push(`/${slug}/pro/agenda`)
+      return
     }
+    if (section === 'records') {
+      router.push(`/${slug}/pro/records`)
+      return
+    }
+    selectDashboardTab(section as ProfessionalDashboardTab)
   }
+  const sidebarActiveSection: ProfessionalPanelSection =
+    activeTab === 'new_booking' ? 'appts_today' : activeTab
 
   // Filtros
   const [apptSearch, setApptSearch] = useState('')
@@ -508,7 +530,7 @@ export function ProDashboard({
         return
       }
       toast.success('Atendimento agendado com sucesso!')
-      setActiveTab('appts_today')
+      selectDashboardTab('appts_today')
       router.refresh()
     } catch {
       toast.error('Erro ao agendar')
@@ -517,96 +539,14 @@ export function ProDashboard({
     }
   }
 
-  const sidebar = (
-    <div className="flex h-full flex-col">
-      <div data-sidebar-header className="flex items-center gap-2 px-4 py-6">
-        <Sparkles className="h-6 w-6 text-primary" />
-        <div>
-          <span className="font-display text-lg font-bold block leading-tight">{proName}</span>
-          <span className="text-xs text-muted-foreground">{tenantName}</span>
-        </div>
-      </div>
-      <nav data-sidebar-nav className="flex-1 space-y-1 px-3">
-        <Button
-          variant={activeTab === 'overview' ? 'secondary' : 'ghost'}
-          className="w-full justify-start gap-2"
-          onClick={() => setActiveTab('overview')}
-        >
-          <CalendarDays className="h-4 w-4" /> Meu Painel & Métricas
-        </Button>
-        <Button
-          variant={activeTab === 'appts_today' ? 'secondary' : 'ghost'}
-          className="w-full justify-start gap-2"
-          onClick={() => setActiveTab('appts_today')}
-        >
-          <Clock className="h-4 w-4" /> Minha Agenda Hoje ({todayAppts.length})
-        </Button>
-        <Button
-          variant={activeTab === 'appts_all' ? 'secondary' : 'ghost'}
-          className="w-full justify-start gap-2"
-          onClick={() => setActiveTab('appts_all')}
-        >
-          <Calendar className="h-4 w-4" /> Todos Meus Agendamentos ({appointments.length})
-        </Button>
-        <Button
-          variant={activeTab === 'clients' ? 'secondary' : 'ghost'}
-          className="w-full justify-start gap-2"
-          onClick={() => setActiveTab('clients')}
-        >
-          <Users className="h-4 w-4" /> Meus Clientes ({clients.length})
-        </Button>
-        <Button
-          variant={activeTab === 'services' ? 'secondary' : 'ghost'}
-          className="w-full justify-start gap-2"
-          onClick={() => setActiveTab('services')}
-        >
-          <Scissors className="h-4 w-4" /> Meus Procedimentos ({services.length})
-        </Button>
-        <Button
-          variant={activeTab === 'coupons' ? 'secondary' : 'ghost'}
-          className="w-full justify-start gap-2"
-          onClick={() => setActiveTab('coupons')}
-        >
-          <Tag className="h-4 w-4" /> Cupons ({coupons.length})
-        </Button>
-        <Link href={`/${slug}/pro/messages`}>
-          <Button variant="ghost" className="w-full justify-start gap-2">
-            <MessageSquare className="h-4 w-4" /> Mensagens
-          </Button>
-        </Link>
-        <Button
-          variant={activeTab === 'schedules' ? 'secondary' : 'ghost'}
-          className="w-full justify-start gap-2"
-          onClick={() => setActiveTab('schedules')}
-        >
-          <Clock className="h-4 w-4" /> Meus Horários de Atendimento
-        </Button>
-        <Button
-          variant={activeTab === 'blocks' ? 'secondary' : 'ghost'}
-          className="w-full justify-start gap-2 text-destructive font-medium"
-          onClick={() => setActiveTab('blocks')}
-        >
-          <Ban className="h-4 w-4" /> Bloqueios de Horário ({blocks.length})
-        </Button>
-      </nav>
-      <div data-sidebar-footer className="border-t p-3 space-y-2">
-        <ThemeToggle />
-        <Button
-          variant="ghost"
-          size="sm"
-          className="w-full justify-start gap-2"
-          onClick={handleSignOut}
-          disabled={signingOut}
-          title="Sair"
-        >
-          <LogOut className="h-4 w-4" /> {signingOut ? 'Saindo...' : 'Sair'}
-        </Button>
-      </div>
-    </div>
-  )
-
   return (
-    <AppShell sidebar={sidebar}>
+    <ProfessionalPanelShell
+      slug={slug}
+      activeSection={sidebarActiveSection}
+      onNavigate={navigateSidebar}
+      professionalName={proName}
+      tenantName={tenantName}
+    >
       <div className="space-y-6 min-w-0 max-w-full">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <PageHeader
@@ -622,7 +562,7 @@ export function ProDashboard({
             <Button size="sm" variant="outline" className="gap-1.5 flex-1 sm:flex-initial text-xs sm:text-sm" onClick={() => setShowBlockForm(true)}>
               <Ban className="h-4 w-4 text-destructive shrink-0" /> Bloquear Horário
             </Button>
-            <Button size="sm" className="gap-1.5 flex-1 sm:flex-initial text-xs sm:text-sm" onClick={() => setActiveTab('new_booking')}>
+            <Button size="sm" className="gap-1.5 flex-1 sm:flex-initial text-xs sm:text-sm" onClick={() => selectDashboardTab('new_booking')}>
               <Plus className="h-4 w-4 shrink-0" /> Novo Agendamento
             </Button>
           </div>
@@ -664,30 +604,32 @@ export function ProDashboard({
               tab: 'services' as const,
             },
           ].map((kpi, i) => (
-            <motion.div
+            <motion.button
               key={kpi.id}
+              type="button"
+              aria-label={`${kpi.label}: ${kpi.value}. ${kpi.sub}`}
               initial={{ opacity: 0, y: 15 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: i * 0.08 }}
-              className="cursor-pointer"
-              onClick={() => setActiveTab(kpi.tab)}
+              className="w-full cursor-pointer rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+              onClick={() => selectDashboardTab(kpi.tab)}
             >
-              <Card className="hover:border-primary/60 transition-all hover:shadow-md">
-                <CardContent className="flex items-center justify-between p-4 sm:p-5">
-                  <div className="flex items-center gap-3 min-w-0">
+              <Card variant="interactive">
+                <CardContent className="flex items-start justify-between gap-3 p-4 sm:p-5">
+                  <div className="flex min-w-0 flex-1 items-start gap-3">
                     <div className="rounded-lg bg-primary/10 p-2.5 sm:p-3 shrink-0">
                       <kpi.icon className="h-5 w-5 sm:h-6 sm:w-6 text-primary" />
                     </div>
-                    <div className="min-w-0">
-                      <p className="text-xs text-muted-foreground font-medium truncate">{kpi.label}</p>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs leading-snug text-muted-foreground font-medium sm:text-sm">{kpi.label}</p>
                       <p className="text-xl sm:text-2xl font-bold">{kpi.value}</p>
-                      <p className="text-[11px] text-primary font-medium mt-0.5 truncate">{kpi.sub}</p>
+                      <p className="mt-1 text-[11px] leading-snug text-primary font-medium sm:text-xs">{kpi.sub}</p>
                     </div>
                   </div>
-                  <ArrowRight className="h-4 w-4 text-muted-foreground/40 shrink-0 ml-2" />
+                  <ArrowRight className="mt-1 h-4 w-4 shrink-0 text-muted-foreground/60" />
                 </CardContent>
               </Card>
-            </motion.div>
+            </motion.button>
           ))}
         </div>
 
@@ -717,18 +659,18 @@ export function ProDashboard({
           </div>
 
           {/* Desktop (>= 768px): Barra de abas horizontal */}
-          <TabsList className="hidden md:grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-9 w-full max-w-5xl">
-            <TabsTrigger value="overview">Visão Geral</TabsTrigger>
-            <TabsTrigger value="appts_today">Hoje ({todayAppts.length})</TabsTrigger>
-            <TabsTrigger value="appts_all">Agendamentos</TabsTrigger>
-            <TabsTrigger value="clients">Clientes</TabsTrigger>
-            <TabsTrigger value="services">Procedimentos</TabsTrigger>
-            <TabsTrigger value="coupons">Cupons</TabsTrigger>
-            <TabsTrigger value="messages" asChild>
+          <TabsList className="hidden md:flex w-full max-w-full justify-start gap-1 overflow-x-auto">
+            <TabsTrigger className="shrink-0" value="overview">Visão Geral</TabsTrigger>
+            <TabsTrigger className="shrink-0" value="appts_today">Hoje ({todayAppts.length})</TabsTrigger>
+            <TabsTrigger className="shrink-0" value="appts_all">Agendamentos</TabsTrigger>
+            <TabsTrigger className="shrink-0" value="clients">Clientes</TabsTrigger>
+            <TabsTrigger className="shrink-0" value="services">Procedimentos</TabsTrigger>
+            <TabsTrigger className="shrink-0" value="coupons">Cupons</TabsTrigger>
+            <TabsTrigger className="shrink-0" value="messages" asChild>
               <Link href={`/${slug}/pro/messages`}>Mensagens</Link>
             </TabsTrigger>
-            <TabsTrigger value="schedules">Horários</TabsTrigger>
-            <TabsTrigger value="blocks">Bloqueios ({blocks.length})</TabsTrigger>
+            <TabsTrigger className="shrink-0" value="schedules">Horários</TabsTrigger>
+            <TabsTrigger className="shrink-0" value="blocks">Bloqueios ({blocks.length})</TabsTrigger>
           </TabsList>
 
           {/* ABA 1: VISÃO GERAL + GRÁFICO DINÂMICO DE ATENDIMENTOS E RECEITA */}
@@ -814,7 +756,7 @@ export function ProDashboard({
                   <CardTitle>Meus Atendimentos de Hoje ({todayAppts.length})</CardTitle>
                   <CardDescription>Clientes agendados exclusivamente com você</CardDescription>
                 </div>
-                <Button size="sm" onClick={() => setActiveTab('new_booking')} className="gap-1">
+                <Button size="sm" onClick={() => selectDashboardTab('new_booking')} className="gap-1">
                   <Plus className="h-4 w-4" /> Novo Agendamento
                 </Button>
               </CardHeader>
@@ -1497,6 +1439,6 @@ export function ProDashboard({
           </DialogContent>
         </Dialog>
       </div>
-    </AppShell>
+    </ProfessionalPanelShell>
   )
 }

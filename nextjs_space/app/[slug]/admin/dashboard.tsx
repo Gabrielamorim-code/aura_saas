@@ -9,7 +9,6 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { ThemeToggle } from '@/components/theme-toggle'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -19,7 +18,6 @@ import {
   UserPlus,
   Settings,
   Sparkles,
-  LogOut,
   Scissors,
   Clock,
   Plus,
@@ -35,7 +33,6 @@ import {
   Tag,
   MessageSquare,
 } from 'lucide-react'
-import { signOut } from 'next-auth/react'
 import { toast } from 'sonner'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
@@ -155,21 +152,6 @@ export function TenantAdminDashboard({
 }) {
   const [activeTab, setActiveTab] = useState<'overview' | 'appts_today' | 'appts_week' | 'clients' | 'pros' | 'services' | 'schedules' | 'coupons' | 'new_booking'>('overview')
   const router = useRouter()
-  const [signingOut, setSigningOut] = useState(false)
-
-  async function handleSignOut() {
-    if (signingOut) return
-    setSigningOut(true)
-    try {
-      await signOut({ redirect: false })
-      window.location.replace('/login')
-    } catch (error) {
-      console.error('Sign out error:', error)
-      toast.error('Não foi possível encerrar a sessão. Tente novamente.')
-      setSigningOut(false)
-    }
-  }
-
   // Filtros de busca
   const [apptSearch, setApptSearch] = useState('')
   const [clientSearch, setClientSearch] = useState('')
@@ -628,19 +610,6 @@ export function TenantAdminDashboard({
           </Button>
         </Link>
       </nav>
-      <div data-sidebar-footer className="border-t p-3 space-y-2">
-        <ThemeToggle />
-        <Button
-          variant="ghost"
-          size="sm"
-          className="w-full justify-start gap-2"
-          onClick={handleSignOut}
-          disabled={signingOut}
-          title="Sair"
-        >
-          <LogOut className="h-4 w-4" /> {signingOut ? 'Saindo...' : 'Sair'}
-        </Button>
-      </div>
     </div>
   )
 

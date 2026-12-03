@@ -9,11 +9,12 @@ import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { PageHeader } from '@/components/layouts/page-header'
-import { Plus, Scissors, ArrowLeft, Clock, DollarSign } from 'lucide-react'
+import { Plus, Scissors, Clock, DollarSign } from 'lucide-react'
 import { toast } from 'sonner'
 import { useRouter } from 'next/navigation'
-import Link from 'next/link'
 import { parseDecimalInput } from '@/lib/number-format'
+import { ProfessionalPanelShell } from '@/components/layouts/professional-panel-shell'
+import { EmptyState } from '@/components/layouts/empty-state'
 
 interface Svc { id: string; name: string; description: string; duration: number; price: number; active: boolean }
 
@@ -51,17 +52,25 @@ export function ServicesPage({ slug, proId, services }: { slug: string; proId: s
   }
 
   async function toggle(id: string, active: boolean) {
-    await fetch(`/api/tenant/${slug}/services/${id}`, {
-      method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ active: !active }),
-    })
-    router.refresh()
+    try {
+      const response = await fetch(`/api/tenant/${slug}/services/${id}`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ active: !active }),
+      })
+      if (!response.ok) {
+        toast.error('Não foi possível atualizar o serviço')
+        return
+      }
+      toast.success(active ? 'Serviço desativado' : 'Serviço ativado')
+      router.refresh()
+    } catch {
+      toast.error('Não foi possível atualizar o serviço')
+    }
   }
 
   return (
-    <div className="min-h-screen bg-background p-4 md:p-8">
+    <ProfessionalPanelShell slug={slug} activeSection="services">
       <div className="mx-auto max-w-3xl space-y-6">
-        <Link href={`/${slug}/pro`}><Button variant="ghost" size="sm" className="gap-1"><ArrowLeft className="h-4 w-4" /> Voltar</Button></Link>
         <PageHeader title="Meus Serviços" description="Gerencie os serviços que você oferece" actions={
           <Dialog open={show} onOpenChange={setShow}>
             <DialogTrigger asChild><Button size="sm" className="gap-1"><Plus className="h-4 w-4" /> Novo</Button></DialogTrigger>
@@ -83,7 +92,7 @@ export function ServicesPage({ slug, proId, services }: { slug: string; proId: s
           {(services ?? []).map((s: Svc, i: number) => (
             <motion.div key={s.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.05 }}>
               <Card>
-                <CardContent className="flex items-center justify-between p-4">
+                <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
                   <div className="flex items-center gap-3">
                     <div className="rounded-lg bg-primary/10 p-2"><Scissors className="h-4 w-4 text-primary" /></div>
                     <div>
@@ -101,9 +110,9 @@ export function ServicesPage({ slug, proId, services }: { slug: string; proId: s
               </Card>
             </motion.div>
           ))}
-          {(services?.length ?? 0) === 0 && <p className="text-center text-muted-foreground">Nenhum serviço cadastrado</p>}
+          {(services?.length ?? 0) === 0 && <EmptyState icon={<Scissors className="h-6 w-6" />} title="Nenhum serviço cadastrado" description="Cadastre um procedimento para disponibilizá-lo aos clientes." />}
         </div>
       </div>
-    </div>
+    </ProfessionalPanelShell>
   )
 }

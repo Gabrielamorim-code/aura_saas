@@ -2,10 +2,32 @@ import { auth } from '@/auth'
 import { redirect } from 'next/navigation'
 import { prisma } from '@/lib/db'
 import { getRoleHome } from '@/lib/auth-redirect'
+import type { ProfessionalDashboardTab } from '@/components/layouts/professional-panel-shell'
 import { ProDashboard } from './dashboard'
 
-export default async function ProPage({ params }: { params: Promise<{ slug: string }> }) {
-  const { slug } = await params
+export default async function ProPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ slug: string }>
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>
+}) {
+  const [{ slug }, { tab: tabValue }] = await Promise.all([params, searchParams])
+  const tab = Array.isArray(tabValue) ? tabValue[0] : tabValue
+  const dashboardTabs: ProfessionalDashboardTab[] = [
+    'overview',
+    'appts_today',
+    'appts_all',
+    'clients',
+    'services',
+    'schedules',
+    'blocks',
+    'coupons',
+    'new_booking',
+  ]
+  const initialTab = dashboardTabs.includes(tab as ProfessionalDashboardTab)
+    ? tab as ProfessionalDashboardTab
+    : 'overview'
   const session = await auth()
   if (!session?.user) redirect('/login')
   const user = session.user as { role?: string; tenantSlug?: string | null; professionalId?: string | null }
@@ -100,6 +122,7 @@ export default async function ProPage({ params }: { params: Promise<{ slug: stri
   return (
     <ProDashboard
       slug={slug}
+      initialTab={initialTab}
       tenantName={tenant.name}
       proId={proId}
       proName={currentPro.user?.name ?? 'Profissional'}

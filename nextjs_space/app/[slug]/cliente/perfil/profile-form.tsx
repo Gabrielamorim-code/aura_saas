@@ -6,10 +6,11 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { PageHeader } from '@/components/layouts/page-header'
-import { ArrowLeft } from 'lucide-react'
+import { CalendarDays, Sparkles, UserRound } from 'lucide-react'
 import { toast } from 'sonner'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
+import { AppShell } from '@/components/layouts/app-shell'
 
 export function ProfileForm({ slug, name: initN, email, phone: initP, birthday: initB }: { slug: string; name: string; email: string; phone: string; birthday: string }) {
   const [name, setName] = useState(initN)
@@ -30,10 +31,36 @@ export function ProfileForm({ slug, name: initN, email, phone: initP, birthday: 
     } catch { toast.error('Erro') } finally { setSaving(false) }
   }
 
+  const sidebar = (
+    <div className="flex h-full flex-col">
+      <div data-sidebar-header className="flex items-center gap-2 px-4 py-6">
+        <Sparkles className="h-6 w-6 shrink-0 text-primary" />
+        <span className="truncate font-display text-lg font-bold">Minha Conta</span>
+      </div>
+      <nav data-sidebar-nav aria-label="Navegação do cliente" className="flex-1 space-y-1 px-3">
+        <Button asChild variant="ghost" className="w-full justify-start gap-2">
+          <Link href={`/${slug}/cliente`}>
+            <CalendarDays className="h-4 w-4" />
+            <span>Agendamentos</span>
+          </Link>
+        </Button>
+        <Button
+          asChild
+          variant="ghost"
+          className="w-full justify-start gap-2 border-l-2 border-primary bg-primary/10 text-primary hover:bg-primary/15"
+        >
+          <Link href={`/${slug}/cliente/perfil`} aria-current="page">
+            <UserRound className="h-4 w-4" />
+            <span>Meu Perfil</span>
+          </Link>
+        </Button>
+      </nav>
+    </div>
+  )
+
   return (
-    <div className="min-h-screen bg-background p-4 md:p-8">
+    <AppShell sidebar={sidebar}>
       <div className="mx-auto max-w-md space-y-6">
-        <Link href={`/${slug}/cliente`}><Button variant="ghost" size="sm" className="gap-1"><ArrowLeft className="h-4 w-4" /> Voltar</Button></Link>
         <PageHeader title="Meu Perfil" description="Edite suas informações" />
         <Card>
           <CardContent className="space-y-4 pt-6">
@@ -45,6 +72,6 @@ export function ProfileForm({ slug, name: initN, email, phone: initP, birthday: 
           </CardContent>
         </Card>
       </div>
-    </div>
+    </AppShell>
   )
 }

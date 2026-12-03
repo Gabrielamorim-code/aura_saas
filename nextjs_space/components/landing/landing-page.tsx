@@ -3,7 +3,6 @@
 import { motion } from 'framer-motion'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
-import { ThemeToggle } from '@/components/theme-toggle'
 import { Calendar, Users, Scissors, Clock, Shield, Smartphone, Star, ArrowRight, Sparkles } from 'lucide-react'
 import Link from 'next/link'
 
@@ -27,7 +26,6 @@ export function LandingPage() {
             <span className="font-display text-xl font-bold tracking-tight">Aura</span>
           </div>
           <div className="flex items-center gap-3">
-            <ThemeToggle />
             <Link href="/login">
               <Button variant="ghost" size="sm">Entrar</Button>
             </Link>
