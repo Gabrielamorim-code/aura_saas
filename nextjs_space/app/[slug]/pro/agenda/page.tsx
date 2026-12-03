@@ -34,7 +34,11 @@ export default async function AgendaPage({ params }: { params: Promise<{ slug: s
   const [appointments, schedules] = await Promise.all([
     prisma.appointment.findMany({
       where: { professionalId: proId, tenantId: tenant.id, date: { gte: start, lte: end } },
-      include: { service: true, client: { select: { id: true, name: true, phone: true } } },
+      include: {
+        service: true,
+        client: { select: { id: true, name: true, phone: true } },
+        tenant: { select: { name: true } },
+      },
       orderBy: { date: 'asc' },
     }),
     prisma.schedule.findMany({ where: { professionalId: proId, tenantId: tenant.id } }),

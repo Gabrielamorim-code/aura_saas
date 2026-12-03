@@ -64,6 +64,7 @@ export default async function ProPage({ params }: { params: Promise<{ slug: stri
       include: {
         service: true,
         client: { select: { name: true, phone: true, email: true } },
+        tenant: { select: { name: true } },
       },
       orderBy: { date: 'desc' },
       take: 200,

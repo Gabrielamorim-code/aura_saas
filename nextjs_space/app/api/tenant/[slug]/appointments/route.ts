@@ -27,6 +27,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
       service: true,
       professional: { include: { user: { select: { name: true } } } },
       client: { select: { name: true, phone: true } },
+      tenant: { select: { name: true } },
     },
   })
   return NextResponse.json(appointments)
@@ -231,12 +232,14 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
         },
         include: {
           service: { select: { id: true, name: true, duration: true, price: true } },
+          client: { select: { name: true, phone: true } },
           professional: {
             select: {
               id: true,
               user: { select: { name: true } },
             },
           },
+          tenant: { select: { name: true } },
         },
       })
     }, { isolationLevel: 'Serializable' })

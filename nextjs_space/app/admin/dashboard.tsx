@@ -250,11 +250,11 @@ export function SuperAdminDashboard({
 
   const sidebar = (
     <div className="flex h-full flex-col">
-      <div className="flex items-center gap-2 px-4 py-6">
+      <div data-sidebar-header className="flex items-center gap-2 px-4 py-6">
         <Sparkles className="h-6 w-6 text-primary" />
         <span className="font-display text-lg font-bold">Aura Admin</span>
       </div>
-      <nav className="flex-1 space-y-1 px-3">
+      <nav data-sidebar-nav className="flex-1 space-y-1 px-3">
         <Button
           variant={activeTab === 'overview' ? 'secondary' : 'ghost'}
           className="w-full justify-start gap-2"
@@ -291,7 +291,7 @@ export function SuperAdminDashboard({
           <Eye className="h-4 w-4" /> Acessar Telas do Salão
         </Button>
       </nav>
-      <div className="border-t p-3 space-y-2">
+      <div data-sidebar-footer className="border-t p-3 space-y-2">
         <ThemeToggle />
         <Button
           variant="ghost"
@@ -299,6 +299,7 @@ export function SuperAdminDashboard({
           className="w-full justify-start gap-2"
           onClick={handleSignOut}
           disabled={signingOut}
+          title="Sair"
         >
           <LogOut className="h-4 w-4" /> {signingOut ? 'Saindo...' : 'Sair'}
         </Button>
