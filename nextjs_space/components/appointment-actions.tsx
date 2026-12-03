@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { DEFAULT_APPOINTMENT_CONFIRMATION_MESSAGE, buildAppointmentConfirmationMessage } from '@/lib/appointment-confirmation'
 
 interface RecordItem {
   id: string
@@ -28,10 +29,11 @@ interface AppointmentActionData {
   notes: string | null
 }
 
-export function AppointmentActions({ slug, professionalId, appointment }: {
+export function AppointmentActions({ slug, professionalId, appointment, confirmationMessage }: {
   slug: string
   professionalId: string
   appointment: AppointmentActionData
+  confirmationMessage?: string | null
 }) {
   const [recordDialog, setRecordDialog] = useState(false)
   const [completeDialog, setCompleteDialog] = useState(false)
@@ -118,19 +120,17 @@ export function AppointmentActions({ slug, professionalId, appointment }: {
       : digits.startsWith('55') && (digits.length === 12 || digits.length === 13)
         ? digits
         : ''
-    const appointmentDate = new Date(`${appointment.date.slice(0, 10)}T12:00:00-03:00`)
-    const dateTime = new Date(`${appointment.date.slice(0, 10)}T${appointment.startTime}:00-03:00`)
-    const date = appointmentDate.toLocaleDateString('pt-BR', {
-      timeZone: 'America/Sao_Paulo',
-      dateStyle: 'full',
-    })
-    const time = dateTime.toLocaleTimeString('pt-BR', {
-      timeZone: 'America/Sao_Paulo',
-      hour: '2-digit',
-      minute: '2-digit',
-    })
     const confirmationLink = `${window.location.origin}/confirmar/${appointment.id}`
-    const message = `Olá, ${appointment.clientName}! Confirme seu agendamento de ${appointment.serviceName} para ${date}, às ${time}. Acesse: ${confirmationLink}`
+    const message = buildAppointmentConfirmationMessage(
+      confirmationMessage || DEFAULT_APPOINTMENT_CONFIRMATION_MESSAGE,
+      {
+        clientName: appointment.clientName,
+        serviceName: appointment.serviceName,
+        date: appointment.date,
+        startTime: appointment.startTime,
+        confirmationLink,
+      },
+    )
     const encodedMessage = encodeURIComponent(message)
     const url = phoneWithDdi
       ? `https://wa.me/${phoneWithDdi}?text=${encodedMessage}`
