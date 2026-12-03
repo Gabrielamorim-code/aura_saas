@@ -6,6 +6,7 @@ export const APPOINTMENT_CONFIRMATION_TEMPLATE_TYPE = 'APPOINTMENT_CONFIRMATION'
 interface ConfirmationMessageValues {
   clientName: string
   serviceName: string
+  couponCode: string | null
   date: string
   startTime: string
   confirmationLink: string
@@ -32,6 +33,7 @@ export function buildAppointmentConfirmationMessage(
   const message = template
     .replace(/\{\{cliente\}\}/g, values.clientName)
     .replace(/\{\{procedimento\}\}/g, values.serviceName)
+    .replace(/\{\{cupom\}\}/g, values.couponCode || 'Nenhum cupom')
     .replace(/\{\{data\}\}/g, date)
     .replace(/\{\{hora\}\}/g, time)
     .replace(/\{\{link\}\}/g, values.confirmationLink)

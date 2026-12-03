@@ -10,7 +10,7 @@ import Link from 'next/link'
 import { ClientOnly } from '@/components/client-only'
 import { AppointmentActions } from '@/components/appointment-actions'
 
-interface Appt { id: string; clientId: string; clientName: string; clientPhone: string; serviceName: string; startTime: string; endTime: string; status: string; date: string; notes: string | null }
+interface Appt { id: string; clientId: string; clientName: string; clientPhone: string; serviceName: string; couponCode: string | null; startTime: string; endTime: string; status: string; date: string; notes: string | null }
 interface Sched { id: string; dayOfWeek: number; startTime: string; endTime: string }
 
 const dayNames = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']

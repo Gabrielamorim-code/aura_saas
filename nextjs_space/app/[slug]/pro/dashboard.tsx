@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useMemo, useEffect } from 'react'
+import { useState, useMemo, useEffect, useRef } from 'react'
 import { motion } from 'framer-motion'
 import { AppShell } from '@/components/layouts/app-shell'
 import { PageHeader } from '@/components/layouts/page-header'
@@ -56,6 +56,7 @@ interface ApptRow {
   clientPhone: string
   clientEmail: string
   serviceName: string
+  couponCode: string | null
   duration: number
   price: number
   date: string
@@ -117,6 +118,15 @@ const appointmentStatusLabel: Record<string, string> = {
   CANCELLED: 'Cancelado',
 }
 
+const confirmationMessageVariables = [
+  { label: 'Cliente', token: '{{cliente}}' },
+  { label: 'Procedimento', token: '{{procedimento}}' },
+  { label: 'Cupom', token: '{{cupom}}' },
+  { label: 'Data', token: '{{data}}' },
+  { label: 'Hora', token: '{{hora}}' },
+  { label: 'Link de confirmação', token: '{{link}}' },
+]
+
 export function ProDashboard({
   slug,
   tenantName,
@@ -156,6 +166,7 @@ export function ProDashboard({
     confirmationMessage ?? DEFAULT_APPOINTMENT_CONFIRMATION_MESSAGE,
   )
   const [savingConfirmationMessage, setSavingConfirmationMessage] = useState(false)
+  const confirmationMessageInputRef = useRef<HTMLTextAreaElement>(null)
 
   useEffect(() => {
     setUseDefaultConfirmationMessage(
@@ -187,6 +198,22 @@ export function ProDashboard({
     } finally {
       setSavingConfirmationMessage(false)
     }
+  }
+
+  function insertConfirmationMessageVariable(token: string) {
+    const input = confirmationMessageInputRef.current
+    const start = input?.selectionStart ?? confirmationMessageDraft.length
+    const end = input?.selectionEnd ?? start
+    const nextMessage =
+      confirmationMessageDraft.slice(0, start) +
+      token +
+      confirmationMessageDraft.slice(end)
+
+    setConfirmationMessageDraft(nextMessage)
+    requestAnimationFrame(() => {
+      input?.focus()
+      input?.setSelectionRange(start + token.length, start + token.length)
+    })
   }
 
   async function handleSignOut() {
@@ -1229,8 +1256,23 @@ export function ProDashboard({
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="confirmation-message">Texto enviado ao cliente</Label>
+                  <div className="flex flex-wrap gap-2">
+                    {confirmationMessageVariables.map((variable) => (
+                      <Button
+                        key={variable.token}
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={useDefaultConfirmationMessage || savingConfirmationMessage}
+                        onClick={() => insertConfirmationMessageVariable(variable.token)}
+                      >
+                        {variable.label}
+                      </Button>
+                    ))}
+                  </div>
                   <textarea
                     id="confirmation-message"
+                    ref={confirmationMessageInputRef}
                     className="min-h-32 w-full rounded-md border bg-background px-3 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-60"
                     value={useDefaultConfirmationMessage ? DEFAULT_APPOINTMENT_CONFIRMATION_MESSAGE : confirmationMessageDraft}
                     onChange={(event) => setConfirmationMessageDraft(event.target.value)}
@@ -1238,8 +1280,7 @@ export function ProDashboard({
                     maxLength={2000}
                   />
                   <p className="text-xs text-muted-foreground">
-                    Você pode usar: {'{{cliente}}'}, {'{{procedimento}}'}, {'{{data}}'}, {'{{hora}}'} e {'{{link}}'}.
-                    O link de confirmação é incluído automaticamente se você não inserir {'{{link}}'}.
+                    Clique em uma variável para inseri-la onde o cursor estiver na mensagem. O link é incluído automaticamente se você não adicionar a variável correspondente. Sem cupom, a variável Cupom será substituída por "Nenhum cupom".
                   </p>
                 </div>
                 <Button onClick={saveConfirmationMessage} disabled={savingConfirmationMessage}>

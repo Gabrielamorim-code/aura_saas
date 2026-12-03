@@ -64,6 +64,7 @@ export default async function ProPage({ params }: { params: Promise<{ slug: stri
       where: { professionalId: proId, tenantId: tenant.id },
       include: {
         service: true,
+        coupon: { select: { code: true } },
         client: { select: { name: true, phone: true, email: true } },
         tenant: { select: { name: true } },
       },
@@ -120,6 +121,7 @@ export default async function ProPage({ params }: { params: Promise<{ slug: stri
         clientPhone: a.client?.phone ?? '',
         clientEmail: a.client?.email ?? '',
         serviceName: a.service?.name ?? 'Serviço',
+        couponCode: a.coupon?.code ?? null,
         duration: a.service?.duration ?? 60,
         price: a.service?.price ?? 0,
         date: a.date.toISOString(),
