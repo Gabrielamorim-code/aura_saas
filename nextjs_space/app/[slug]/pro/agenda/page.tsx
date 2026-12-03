@@ -2,7 +2,6 @@ import { auth } from '@/auth'
 import { redirect } from 'next/navigation'
 import { prisma } from '@/lib/db'
 import { getRoleHome } from '@/lib/auth-redirect'
-import { APPOINTMENT_CONFIRMATION_TEMPLATE_TYPE } from '@/lib/appointment-confirmation'
 import { AgendaView } from './agenda-view'
 
 export default async function AgendaPage({ params }: { params: Promise<{ slug: string }> }) {
@@ -38,7 +37,7 @@ export default async function AgendaPage({ params }: { params: Promise<{ slug: s
   const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 7)
   const end = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 30)
 
-  const [appointments, schedules, confirmationTemplate] = await Promise.all([
+  const [appointments, schedules] = await Promise.all([
     prisma.appointment.findMany({
       where: { professionalId: proId, tenantId: tenant.id, date: { gte: start, lte: end } },
       include: {
@@ -50,14 +49,6 @@ export default async function AgendaPage({ params }: { params: Promise<{ slug: s
       orderBy: { date: 'asc' },
     }),
     prisma.schedule.findMany({ where: { professionalId: proId, tenantId: tenant.id } }),
-    prisma.messageTemplate.findFirst({
-      where: {
-        professionalId: proId,
-        tenantId: tenant.id,
-        type: APPOINTMENT_CONFIRMATION_TEMPLATE_TYPE,
-      },
-      select: { content: true },
-    }),
   ])
 
   return <AgendaView
@@ -77,7 +68,6 @@ export default async function AgendaPage({ params }: { params: Promise<{ slug: s
     }))}
     professionalId={proId}
     professionalName={professional.user.name}
-    confirmationMessage={confirmationTemplate?.content ?? null}
     schedules={schedules.map((s: any) => ({ id: s.id, dayOfWeek: s.dayOfWeek, startTime: s.startTime, endTime: s.endTime }))}
   />
 }
