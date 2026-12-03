@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Calendar, Users, Scissors, Clock, Shield, Smartphone, Star, ArrowRight, Sparkles } from 'lucide-react'
 import Link from 'next/link'
+import { DemoStartButton } from './demo-start-button'
 
 const features = [
   { icon: Calendar, title: 'Agendamento Inteligente', desc: 'Seus clientes agendam online 24/7, com recomendação automática de profissionais.' },
@@ -65,11 +66,7 @@ export function LandingPage() {
                   Criar Meu Salão <ArrowRight className="h-4 w-4" />
                 </Button>
               </Link>
-              <Link href="/glamour-studio/cliente">
-                <Button variant="outline" size="lg" className="px-8">
-                  Ver Demo
-                </Button>
-              </Link>
+              <DemoStartButton />
             </div>
           </motion.div>
         </div>
