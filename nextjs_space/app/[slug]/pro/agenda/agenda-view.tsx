@@ -17,7 +17,7 @@ const dayNames = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
 const statusLabel: Record<string, string> = { PENDING: 'Pendente', CONFIRMED: 'Confirmado', IN_PROGRESS: 'Em atendimento', COMPLETED: 'Concluído', CANCELLED: 'Cancelado' }
 const statusColor: Record<string, string> = { PENDING: 'secondary', CONFIRMED: 'default', COMPLETED: 'outline', CANCELLED: 'destructive' }
 
-function AgendaContent({ slug, professionalId, professionalName, appointments, schedules, confirmationMessage }: { slug: string; professionalId: string; professionalName: string; appointments: Appt[]; schedules: Sched[]; confirmationMessage: string | null }) {
+function AgendaContent({ slug, professionalId, professionalName, appointments, schedules }: { slug: string; professionalId: string; professionalName: string; appointments: Appt[]; schedules: Sched[] }) {
   const [weekOffset, setWeekOffset] = useState(0)
   const today = new Date()
   const weekStart = useMemo(() => {
@@ -65,7 +65,7 @@ function AgendaContent({ slug, professionalId, professionalName, appointments, s
                       {dayAppts.map((a: Appt) => (
                         <div key={a.id} className="rounded bg-primary/10 p-1 text-xs">
                           <p className="font-medium truncate">{a.startTime} {a.clientName}</p>
-                          <AppointmentActions slug={slug} professionalId={professionalId} professionalName={professionalName} appointment={a} confirmationMessage={confirmationMessage} />
+                          <AppointmentActions slug={slug} professionalId={professionalId} professionalName={professionalName} appointment={a} />
                         </div>
                       ))}
                     </div>
@@ -95,7 +95,7 @@ function AgendaContent({ slug, professionalId, professionalName, appointments, s
   )
 }
 
-export function AgendaView(props: { slug: string; professionalId: string; professionalName: string; appointments: Appt[]; schedules: Sched[]; confirmationMessage: string | null }) {
+export function AgendaView(props: { slug: string; professionalId: string; professionalName: string; appointments: Appt[]; schedules: Sched[] }) {
   return <ClientOnly fallback={<div className="p-8 text-center text-muted-foreground">Carregando agenda...</div>}>
     <AgendaContent {...props} />
   </ClientOnly>

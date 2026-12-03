@@ -10,7 +10,6 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
-import { DEFAULT_APPOINTMENT_CONFIRMATION_MESSAGE, buildAppointmentConfirmationMessage } from '@/lib/appointment-confirmation'
 import { formatProfessionalMessage } from '@/lib/professional-message-format'
 
 interface RecordItem {
@@ -27,7 +26,6 @@ interface AppointmentActionData {
   clientName: string
   clientPhone: string
   serviceName: string
-  couponCode?: string | null
   date: string
   startTime: string
   status: string
@@ -40,20 +38,17 @@ interface ProfessionalMessageOption {
   content: string
 }
 
-const defaultMessageId = '__default_confirmation__'
-
-export function AppointmentActions({ slug, professionalId, professionalName, appointment, confirmationMessage }: {
+export function AppointmentActions({ slug, professionalId, professionalName, appointment }: {
   slug: string
   professionalId: string
   professionalName: string
   appointment: AppointmentActionData
-  confirmationMessage?: string | null
 }) {
   const [recordDialog, setRecordDialog] = useState(false)
   const [completeDialog, setCompleteDialog] = useState(false)
   const [whatsAppDialog, setWhatsAppDialog] = useState(false)
   const [messageOptions, setMessageOptions] = useState<ProfessionalMessageOption[]>([])
-  const [selectedMessageId, setSelectedMessageId] = useState(defaultMessageId)
+  const [selectedMessageId, setSelectedMessageId] = useState('')
   const [loadingMessages, setLoadingMessages] = useState(false)
   const [messageLoadError, setMessageLoadError] = useState('')
   const [records, setRecords] = useState<RecordItem[]>([])
@@ -143,7 +138,7 @@ export function AppointmentActions({ slug, professionalId, professionalName, app
       if (!response.ok) throw new Error(data?.error ?? 'Não foi possível carregar as mensagens')
       if (!Array.isArray(data)) throw new Error('A resposta das mensagens é inválida')
       setMessageOptions(data as ProfessionalMessageOption[])
-      setSelectedMessageId(data[0]?.id ?? defaultMessageId)
+      setSelectedMessageId(data[0]?.id ?? '')
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Erro ao carregar as mensagens'
       setMessageLoadError(message)
@@ -153,21 +148,7 @@ export function AppointmentActions({ slug, professionalId, professionalName, app
     }
   }
 
-  function getSelectedMessage(confirmationLink: string) {
-    const values = {
-      clientName: appointment.clientName,
-      serviceName: appointment.serviceName,
-      couponCode: appointment.couponCode ?? null,
-      date: appointment.date,
-      startTime: appointment.startTime,
-      confirmationLink,
-    }
-    if (selectedMessageId === defaultMessageId) {
-      return buildAppointmentConfirmationMessage(
-        confirmationMessage || DEFAULT_APPOINTMENT_CONFIRMATION_MESSAGE,
-        values,
-      )
-    }
+  function getSelectedMessage() {
     const selected = messageOptions.find((message) => message.id === selectedMessageId)
     return selected
       ? formatProfessionalMessage(selected.content, {
@@ -181,7 +162,7 @@ export function AppointmentActions({ slug, professionalId, professionalName, app
   }
 
   function whatsapp() {
-    const message = getSelectedMessage(`${window.location.origin}/confirmar/${appointment.id}`)
+    const message = getSelectedMessage()
     if (!message) {
       toast.error('Selecione uma mensagem para continuar.')
       return
@@ -228,32 +209,34 @@ export function AppointmentActions({ slug, professionalId, professionalName, app
               <p className="text-sm text-destructive">{messageLoadError}</p>
             ) : (
               <>
-                <div className="space-y-2">
-                  <Label htmlFor={`whatsapp-template-${appointment.id}`}>Mensagem</Label>
-                  <Select value={selectedMessageId} onValueChange={setSelectedMessageId}>
-                    <SelectTrigger id={`whatsapp-template-${appointment.id}`}>
-                      <SelectValue placeholder="Selecione uma mensagem" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value={defaultMessageId}>Padrão de confirmação</SelectItem>
-                      {messageOptions.map((option) => (
-                        <SelectItem key={option.id} value={option.id}>{option.name}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor={`whatsapp-preview-${appointment.id}`}>Prévia preenchida</Label>
-                  <Textarea
-                    id={`whatsapp-preview-${appointment.id}`}
-                    value={getSelectedMessage(`/confirmar/${appointment.id}`)}
-                    readOnly
-                    rows={6}
-                  />
-                </div>
-                {!messageOptions.length && (
+                {messageOptions.length ? (
+                  <>
+                    <div className="space-y-2">
+                      <Label htmlFor={`whatsapp-template-${appointment.id}`}>Mensagem</Label>
+                      <Select value={selectedMessageId} onValueChange={setSelectedMessageId}>
+                        <SelectTrigger id={`whatsapp-template-${appointment.id}`}>
+                          <SelectValue placeholder="Selecione uma mensagem" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {messageOptions.map((option) => (
+                            <SelectItem key={option.id} value={option.id}>{option.name}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor={`whatsapp-preview-${appointment.id}`}>Prévia preenchida</Label>
+                      <Textarea
+                        id={`whatsapp-preview-${appointment.id}`}
+                        value={getSelectedMessage()}
+                        readOnly
+                        rows={6}
+                      />
+                    </div>
+                  </>
+                ) : (
                   <p className="text-sm text-muted-foreground">
-                    Nenhuma mensagem personalizada cadastrada. Você ainda pode usar a mensagem padrão ou{' '}
+                    Nenhuma mensagem cadastrada.{' '}
                     <Link className="text-primary underline" href={`/${slug}/pro/messages`} onClick={() => setWhatsAppDialog(false)}>
                       cadastrar uma mensagem
                     </Link>.
@@ -261,7 +244,7 @@ export function AppointmentActions({ slug, professionalId, professionalName, app
                 )}
               </>
             )}
-            <Button className="w-full" onClick={whatsapp} disabled={loadingMessages || !!messageLoadError}>
+            <Button className="w-full" onClick={whatsapp} disabled={loadingMessages || !!messageLoadError || !messageOptions.length || !selectedMessageId}>
               Abrir WhatsApp
             </Button>
           </div>

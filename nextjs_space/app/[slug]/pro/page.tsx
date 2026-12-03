@@ -2,7 +2,6 @@ import { auth } from '@/auth'
 import { redirect } from 'next/navigation'
 import { prisma } from '@/lib/db'
 import { getRoleHome } from '@/lib/auth-redirect'
-import { APPOINTMENT_CONFIRMATION_TEMPLATE_TYPE } from '@/lib/appointment-confirmation'
 import { ProDashboard } from './dashboard'
 
 export default async function ProPage({ params }: { params: Promise<{ slug: string }> }) {
@@ -59,7 +58,7 @@ export default async function ProPage({ params }: { params: Promise<{ slug: stri
   weekStart.setDate(weekStart.getDate() - weekStart.getDay())
 
   // Busca dados RESTRITOS exclusivamente a este profissional
-  const [appointments, services, schedules, blocks, clients, coupons, confirmationTemplate] = await Promise.all([
+  const [appointments, services, schedules, blocks, clients, coupons] = await Promise.all([
     prisma.appointment.findMany({
       where: { professionalId: proId, tenantId: tenant.id },
       include: {
@@ -96,14 +95,6 @@ export default async function ProPage({ params }: { params: Promise<{ slug: stri
       orderBy: { name: 'asc' },
     }),
     prisma.coupon.findMany({ where: { professionalId: proId, tenantId: tenant.id }, orderBy: { createdAt: 'desc' } }),
-    prisma.messageTemplate.findFirst({
-      where: {
-        professionalId: proId,
-        tenantId: tenant.id,
-        type: APPOINTMENT_CONFIRMATION_TEMPLATE_TYPE,
-      },
-      select: { content: true },
-    }),
   ])
 
   return (
@@ -169,7 +160,6 @@ export default async function ProPage({ params }: { params: Promise<{ slug: stri
         active: coupon.active,
         singleUsePerClient: coupon.singleUsePerClient,
       }))}
-      confirmationMessage={confirmationTemplate?.content ?? null}
     />
   )
 }

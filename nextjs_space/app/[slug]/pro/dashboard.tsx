@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useMemo, useEffect, useRef } from 'react'
+import { useState, useMemo } from 'react'
 import { motion } from 'framer-motion'
 import { AppShell } from '@/components/layouts/app-shell'
 import { PageHeader } from '@/components/layouts/page-header'
@@ -13,7 +13,6 @@ import { ThemeToggle } from '@/components/theme-toggle'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Checkbox } from '@/components/ui/checkbox'
 import {
   CalendarDays,
   Users,
@@ -45,9 +44,6 @@ import { AppointmentActions } from '@/components/appointment-actions'
 import { CouponsClient } from './coupons/coupons-client'
 import { InviteLinkDialog } from '@/components/invite-link-dialog'
 import { parseDecimalInput } from '@/lib/number-format'
-import {
-  DEFAULT_APPOINTMENT_CONFIRMATION_MESSAGE,
-} from '@/lib/appointment-confirmation'
 
 interface ApptRow {
   id: string
@@ -118,15 +114,6 @@ const appointmentStatusLabel: Record<string, string> = {
   CANCELLED: 'Cancelado',
 }
 
-const confirmationMessageVariables = [
-  { label: 'Cliente', token: '{{cliente}}' },
-  { label: 'Procedimento', token: '{{procedimento}}' },
-  { label: 'Cupom', token: '{{cupom}}' },
-  { label: 'Data', token: '{{data}}' },
-  { label: 'Hora', token: '{{hora}}' },
-  { label: 'Link de confirmação', token: '{{link}}' },
-]
-
 export function ProDashboard({
   slug,
   tenantName,
@@ -140,7 +127,6 @@ export function ProDashboard({
   blocks,
   clients,
   coupons,
-  confirmationMessage,
 }: {
   slug: string
   tenantName: string
@@ -154,67 +140,10 @@ export function ProDashboard({
   blocks: BlockRow[]
   clients: ClientRow[]
   coupons: CouponRow[]
-  confirmationMessage: string | null
 }) {
-  const [activeTab, setActiveTab] = useState<'overview' | 'appts_today' | 'appts_all' | 'clients' | 'services' | 'schedules' | 'blocks' | 'coupons' | 'confirmation_message' | 'new_booking'>('overview')
+  const [activeTab, setActiveTab] = useState<'overview' | 'appts_today' | 'appts_all' | 'clients' | 'services' | 'schedules' | 'blocks' | 'coupons' | 'new_booking'>('overview')
   const router = useRouter()
   const [signingOut, setSigningOut] = useState(false)
-  const [useDefaultConfirmationMessage, setUseDefaultConfirmationMessage] = useState(
-    !confirmationMessage || confirmationMessage === DEFAULT_APPOINTMENT_CONFIRMATION_MESSAGE,
-  )
-  const [confirmationMessageDraft, setConfirmationMessageDraft] = useState(
-    confirmationMessage ?? DEFAULT_APPOINTMENT_CONFIRMATION_MESSAGE,
-  )
-  const [savingConfirmationMessage, setSavingConfirmationMessage] = useState(false)
-  const confirmationMessageInputRef = useRef<HTMLTextAreaElement>(null)
-
-  useEffect(() => {
-    setUseDefaultConfirmationMessage(
-      !confirmationMessage || confirmationMessage === DEFAULT_APPOINTMENT_CONFIRMATION_MESSAGE,
-    )
-    setConfirmationMessageDraft(confirmationMessage ?? DEFAULT_APPOINTMENT_CONFIRMATION_MESSAGE)
-  }, [confirmationMessage])
-
-  async function saveConfirmationMessage() {
-    setSavingConfirmationMessage(true)
-    try {
-      const response = await fetch(`/api/tenant/${slug}/message-templates/confirmation`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          professionalId: proId,
-          useDefault: useDefaultConfirmationMessage,
-          content: confirmationMessageDraft,
-        }),
-      })
-      const data = await response.json()
-      if (!response.ok) throw new Error(data?.error ?? 'Não foi possível salvar a mensagem')
-      setConfirmationMessageDraft(data.content)
-      setUseDefaultConfirmationMessage(data.useDefault)
-      toast.success('Mensagem de confirmação salva')
-      router.refresh()
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Erro ao salvar a mensagem')
-    } finally {
-      setSavingConfirmationMessage(false)
-    }
-  }
-
-  function insertConfirmationMessageVariable(token: string) {
-    const input = confirmationMessageInputRef.current
-    const start = input?.selectionStart ?? confirmationMessageDraft.length
-    const end = input?.selectionEnd ?? start
-    const nextMessage =
-      confirmationMessageDraft.slice(0, start) +
-      token +
-      confirmationMessageDraft.slice(end)
-
-    setConfirmationMessageDraft(nextMessage)
-    requestAnimationFrame(() => {
-      input?.focus()
-      input?.setSelectionRange(start + token.length, start + token.length)
-    })
-  }
 
   async function handleSignOut() {
     if (signingOut) return
@@ -638,13 +567,6 @@ export function ProDashboard({
           </Button>
         </Link>
         <Button
-          variant={activeTab === 'confirmation_message' ? 'secondary' : 'ghost'}
-          className="w-full justify-start gap-2"
-          onClick={() => setActiveTab('confirmation_message')}
-        >
-          <MessageSquare className="h-4 w-4" /> Mensagem de Confirmação
-        </Button>
-        <Button
           variant={activeTab === 'schedules' ? 'secondary' : 'ghost'}
           className="w-full justify-start gap-2"
           onClick={() => setActiveTab('schedules')}
@@ -779,7 +701,6 @@ export function ProDashboard({
                 <SelectItem value="clients">Clientes</SelectItem>
                 <SelectItem value="services">Procedimentos</SelectItem>
                 <SelectItem value="coupons">Cupons</SelectItem>
-                <SelectItem value="confirmation_message">Mensagem de Confirmação</SelectItem>
                 <SelectItem value="schedules">Horários</SelectItem>
                 <SelectItem value="blocks">Bloqueios ({blocks.length})</SelectItem>
               </SelectContent>
@@ -787,14 +708,13 @@ export function ProDashboard({
           </div>
 
           {/* Desktop (>= 768px): Barra de abas horizontal */}
-          <TabsList className="hidden md:grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-9 w-full max-w-5xl">
+          <TabsList className="hidden md:grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-8 w-full max-w-5xl">
             <TabsTrigger value="overview">Visão Geral</TabsTrigger>
             <TabsTrigger value="appts_today">Hoje ({todayAppts.length})</TabsTrigger>
             <TabsTrigger value="appts_all">Agendamentos</TabsTrigger>
             <TabsTrigger value="clients">Clientes</TabsTrigger>
             <TabsTrigger value="services">Procedimentos</TabsTrigger>
             <TabsTrigger value="coupons">Cupons</TabsTrigger>
-            <TabsTrigger value="confirmation_message">Mensagem</TabsTrigger>
             <TabsTrigger value="schedules">Horários</TabsTrigger>
             <TabsTrigger value="blocks">Bloqueios ({blocks.length})</TabsTrigger>
           </TabsList>
@@ -922,7 +842,7 @@ export function ProDashboard({
                               </Badge>
                             </td>
                             <td className="min-w-[320px] p-3">
-                              <AppointmentActions slug={slug} professionalId={proId} professionalName={proName} appointment={a} confirmationMessage={confirmationMessage} />
+                              <AppointmentActions slug={slug} professionalId={proId} professionalName={proName} appointment={a} />
                             </td>
                           </tr>
                         ))}
@@ -996,7 +916,7 @@ export function ProDashboard({
                               </Badge>
                             </td>
                             <td className="min-w-[320px] p-3">
-                              <AppointmentActions slug={slug} professionalId={proId} professionalName={proName} appointment={a} confirmationMessage={confirmationMessage} />
+                              <AppointmentActions slug={slug} professionalId={proId} professionalName={proName} appointment={a} />
                             </td>
                           </tr>
                         ))}
@@ -1232,67 +1152,6 @@ export function ProDashboard({
 
           <TabsContent value="coupons" className="pt-4">
             <CouponsClient slug={slug} proId={proId} coupons={coupons} embedded />
-          </TabsContent>
-
-          <TabsContent value="confirmation_message" className="space-y-4 pt-4">
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <MessageSquare className="h-5 w-5 text-primary" />
-                  Mensagem de confirmação
-                </CardTitle>
-                <CardDescription>
-                  Configure a mensagem enviada pelo WhatsApp para os agendamentos deste profissional.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="flex items-start gap-3">
-                  <Checkbox
-                    id="use-default-confirmation-message"
-                    checked={useDefaultConfirmationMessage}
-                    onCheckedChange={(checked) => setUseDefaultConfirmationMessage(checked === true)}
-                  />
-                  <div className="space-y-1">
-                    <Label htmlFor="use-default-confirmation-message">Usar mensagem padrão</Label>
-                    <p className="text-sm text-muted-foreground">
-                      Marcada, mantém a mensagem atual e bloqueia a edição. Desmarque para personalizar.
-                    </p>
-                  </div>
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="confirmation-message">Texto enviado ao cliente</Label>
-                  <div className="flex flex-wrap gap-2">
-                    {confirmationMessageVariables.map((variable) => (
-                      <Button
-                        key={variable.token}
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        disabled={useDefaultConfirmationMessage || savingConfirmationMessage}
-                        onClick={() => insertConfirmationMessageVariable(variable.token)}
-                      >
-                        {variable.label}
-                      </Button>
-                    ))}
-                  </div>
-                  <textarea
-                    id="confirmation-message"
-                    ref={confirmationMessageInputRef}
-                    className="min-h-32 w-full rounded-md border bg-background px-3 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-60"
-                    value={useDefaultConfirmationMessage ? DEFAULT_APPOINTMENT_CONFIRMATION_MESSAGE : confirmationMessageDraft}
-                    onChange={(event) => setConfirmationMessageDraft(event.target.value)}
-                    disabled={useDefaultConfirmationMessage}
-                    maxLength={2000}
-                  />
-                  <p className="text-xs text-muted-foreground">
-                    Clique em uma variável para inseri-la onde o cursor estiver na mensagem. O link é incluído automaticamente se você não adicionar a variável correspondente. Sem cupom, a variável Cupom será substituída por "Nenhum cupom".
-                  </p>
-                </div>
-                <Button onClick={saveConfirmationMessage} disabled={savingConfirmationMessage}>
-                  {savingConfirmationMessage ? 'Salvando...' : 'Salvar mensagem'}
-                </Button>
-              </CardContent>
-            </Card>
           </TabsContent>
 
           {/* ABA 6: HORÁRIOS DE ATENDIMENTO */}
