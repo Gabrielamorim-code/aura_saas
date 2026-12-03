@@ -111,3 +111,4 @@ Este documento reúne todas as funcionalidades, ajustes de arquitetura, rotas de
   - Incluídos atalhos para Mensagens nos menus do Profissional e do Admin do Salão.
 - **Variáveis disponíveis**:
   - `{cliente}`, `{profissional}`, `{servico}`, `{data}` e `{horario}` para uso nos textos personalizados.
+  - A ação de WhatsApp no agendamento abre um seletor com as mensagens do profissional, mostra uma prévia com as variáveis preenchidas e permite abrir o WhatsApp para envio.
