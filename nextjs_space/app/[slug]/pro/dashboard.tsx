@@ -632,6 +632,11 @@ export function ProDashboard({
         >
           <Tag className="h-4 w-4" /> Cupons ({coupons.length})
         </Button>
+        <Link href={`/${slug}/pro/messages`}>
+          <Button variant="ghost" className="w-full justify-start gap-2">
+            <MessageSquare className="h-4 w-4" /> Mensagens
+          </Button>
+        </Link>
         <Button
           variant={activeTab === 'confirmation_message' ? 'secondary' : 'ghost'}
           className="w-full justify-start gap-2"
