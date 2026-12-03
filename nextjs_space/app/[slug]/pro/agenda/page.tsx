@@ -37,6 +37,7 @@ export default async function AgendaPage({ params }: { params: Promise<{ slug: s
       where: { professionalId: proId, tenantId: tenant.id, date: { gte: start, lte: end } },
       include: {
         service: true,
+        coupon: { select: { code: true } },
         client: { select: { id: true, name: true, phone: true } },
         tenant: { select: { name: true } },
       },
@@ -61,6 +62,7 @@ export default async function AgendaPage({ params }: { params: Promise<{ slug: s
       clientName: a.client.name ?? '',
       clientPhone: a.client.phone ?? '',
       serviceName: a.service.name ?? '',
+      couponCode: a.coupon?.code ?? null,
       startTime: a.startTime,
       endTime: a.endTime,
       status: a.status,

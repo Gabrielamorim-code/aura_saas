@@ -23,6 +23,7 @@ interface AppointmentActionData {
   clientName: string
   clientPhone: string
   serviceName: string
+  couponCode?: string | null
   date: string
   startTime: string
   status: string
@@ -126,6 +127,7 @@ export function AppointmentActions({ slug, professionalId, appointment, confirma
       {
         clientName: appointment.clientName,
         serviceName: appointment.serviceName,
+        couponCode: appointment.couponCode ?? null,
         date: appointment.date,
         startTime: appointment.startTime,
         confirmationLink,
