@@ -195,7 +195,7 @@ export function MessagesClient({
 
   const panelContent = (
     <div className="space-y-6">
-      <div className="mx-auto max-w-5xl space-y-6">
+      <div className="mx-auto max-w-3xl space-y-6">
         <Button asChild variant="ghost" size="sm" className="gap-1">
           <Link href={`/${slug}/pro`}>
             <ArrowLeft className="h-4 w-4" />
@@ -265,7 +265,6 @@ export function MessagesClient({
           </Card>
         )}
       </div>
-
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
           <DialogHeader>
