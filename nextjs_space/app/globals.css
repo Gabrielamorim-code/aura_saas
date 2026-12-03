@@ -81,64 +81,6 @@
   }
 }
 
-@media (min-width: 768px) {
-  [data-app-sidebar] {
-    transition: width 200ms ease-in-out, transform 200ms ease-in-out;
-  }
-
-  [data-app-sidebar]:focus-within {
-    width: 16rem;
-  }
-
-  [data-app-sidebar-content] [data-sidebar-header] {
-    justify-content: center;
-    overflow: hidden;
-    padding-left: 0.5rem;
-    padding-right: 0.5rem;
-    white-space: nowrap;
-  }
-
-  [data-app-sidebar]:hover [data-sidebar-header],
-  [data-app-sidebar]:focus-within [data-sidebar-header],
-  [data-app-sidebar][data-expanded="true"] [data-sidebar-header] {
-    justify-content: flex-start;
-    padding-left: 1rem;
-    padding-right: 1rem;
-  }
-
-  [data-app-sidebar]:not(:hover):not(:focus-within):not([data-expanded="true"]) [data-sidebar-header] > :not(svg) {
-    width: 0;
-    overflow: hidden;
-    opacity: 0;
-  }
-
-  [data-app-sidebar] [data-sidebar-nav] > button,
-  [data-app-sidebar] [data-sidebar-nav] > a {
-    justify-content: center;
-    gap: 0;
-    overflow: hidden;
-    padding-left: 0;
-    padding-right: 0;
-    font-size: 0;
-    white-space: nowrap;
-    transition: font-size 200ms ease-in-out, gap 200ms ease-in-out, padding 200ms ease-in-out;
-  }
-
-  [data-app-sidebar]:hover [data-sidebar-nav] > button,
-  [data-app-sidebar]:hover [data-sidebar-nav] > a,
-  [data-app-sidebar]:focus-within [data-sidebar-nav] > button,
-  [data-app-sidebar]:focus-within [data-sidebar-nav] > a,
-  [data-app-sidebar][data-expanded="true"] [data-sidebar-nav] > button,
-  [data-app-sidebar][data-expanded="true"] [data-sidebar-nav] > a {
-    justify-content: flex-start;
-    gap: 0.5rem;
-    padding-left: 0.75rem;
-    padding-right: 0.75rem;
-    font-size: 0.875rem;
-  }
-
-}
-
 /* Gold gradient utilities */
 .gold-gradient {
   background: linear-gradient(135deg, hsl(43, 62%, 55%), hsl(43, 70%, 65%));

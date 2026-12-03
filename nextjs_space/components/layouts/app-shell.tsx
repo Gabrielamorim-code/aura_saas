@@ -20,7 +20,6 @@ export function AppShell({
   className?: string
 }) {
   const [sidebarOpen, setSidebarOpen] = useState(false)
-  const [sidebarExpanded, setSidebarExpanded] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
   const router = useRouter()
 
@@ -49,31 +48,25 @@ export function AppShell({
 
   return (
     <div className="min-h-screen bg-background">
-      {/* Mobile overlay */}
+      {/* Drawer overlay */}
       {sidebarOpen && (
         <button
           type="button"
           aria-label="Fechar menu"
-          className="fixed inset-0 z-40 cursor-pointer animate-in fade-in duration-200 bg-background/80 backdrop-blur-sm md:hidden"
+          className="fixed inset-0 z-40 cursor-pointer animate-in fade-in duration-200 bg-background/80 backdrop-blur-sm"
           onClick={() => setSidebarOpen(false)}
         />
       )}
 
-      {/* Sidebar */}
       <aside
-        data-app-sidebar
-        data-expanded={sidebarExpanded}
         id="app-sidebar"
         aria-label="Menu principal"
-        onMouseEnter={() => setSidebarExpanded(true)}
-        onMouseLeave={() => setSidebarExpanded(false)}
         className={cn(
-          'fixed inset-y-0 left-0 z-50 w-64 overflow-hidden border-r bg-card transition-[width,transform] duration-200 ease-in-out md:w-16 md:hover:w-64 md:translate-x-0',
-          sidebarOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'
+          'fixed bottom-0 left-0 top-14 z-50 w-64 -translate-x-full overflow-hidden border-r bg-card transition-transform duration-200 ease-in-out',
+          sidebarOpen && 'translate-x-0'
         )}
       >
         <div
-          data-app-sidebar-content
           className="flex h-full w-64 flex-col overflow-y-auto p-4 md:p-2"
           onClick={(event) => {
             if (event.target instanceof Element && event.target.closest('a, button')) {
@@ -86,17 +79,17 @@ export function AppShell({
       </aside>
 
       {/* Main area */}
-      <div className="min-w-0 w-full md:pl-16">
+      <div className="min-w-0 w-full">
         {/* Header */}
-        <header className="sticky top-0 z-40 flex h-14 items-center gap-4 border-b bg-background/95 px-4 backdrop-blur sm:px-6">
+        <header className="sticky top-0 z-[60] flex h-14 items-center gap-4 border-b bg-background/95 px-4 backdrop-blur sm:px-6">
           <Button
             variant="ghost"
             size="icon"
-            className="md:hidden"
-            aria-label="Abrir menu"
+            className="shrink-0"
+            aria-label={sidebarOpen ? 'Fechar menu' : 'Abrir menu'}
             aria-expanded={sidebarOpen}
             aria-controls="app-sidebar"
-            onClick={() => setSidebarOpen(true)}
+            onClick={() => setSidebarOpen((open) => !open)}
           >
             <PanelLeft className="h-5 w-5" />
           </Button>
