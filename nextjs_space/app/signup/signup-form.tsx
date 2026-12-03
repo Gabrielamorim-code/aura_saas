@@ -7,7 +7,6 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
-import { ThemeToggle } from '@/components/theme-toggle'
 import { Sparkles, Mail, Lock, User } from 'lucide-react'
 import Link from 'next/link'
 import { toast } from 'sonner'
@@ -44,7 +43,6 @@ export function SignupForm() {
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-background via-background to-primary/5 p-4">
-      <div className="absolute right-4 top-4"><ThemeToggle /></div>
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}

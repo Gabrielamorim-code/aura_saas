@@ -8,7 +8,6 @@ import { Badge } from '@/components/ui/badge'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { ThemeToggle } from '@/components/theme-toggle'
 import { PageHeader } from '@/components/layouts/page-header'
 import { CalendarTimePicker } from '@/components/calendar-time-picker'
 import { CalendarDays, Sparkles, LogOut, Scissors, Clock, Star, Zap, User } from 'lucide-react'
@@ -223,7 +222,6 @@ export function ClientHome({ slug, tenantName, upcoming, past, lastProId, lastPr
             <span className="font-display text-lg font-bold">{tenantName}</span>
           </div>
           <div className="flex items-center gap-2">
-            <ThemeToggle />
             <Link href={`/${slug}/cliente/perfil`}><Button variant="ghost" size="icon"><User className="h-4 w-4" /></Button></Link>
             <Button variant="ghost" size="sm" onClick={handleSignOut} disabled={signingOut} aria-label="Sair">
               <LogOut className="h-4 w-4" />

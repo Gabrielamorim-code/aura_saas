@@ -8,8 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { PageHeader } from '@/components/layouts/page-header'
 import { toast } from 'sonner'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft } from 'lucide-react'
-import Link from 'next/link'
+import { TenantAdminSettingsShell } from '@/components/layouts/professional-panel-shell'
 
 export function SettingsForm({ slug, name: initName, phone: initPhone, address: initAddr, inactivityDays: initDays }: {
   slug: string; name: string; phone: string; address: string; inactivityDays: number
@@ -35,9 +34,8 @@ export function SettingsForm({ slug, name: initName, phone: initPhone, address: 
   }
 
   return (
-    <div className="min-h-screen bg-background p-4 md:p-8">
+    <TenantAdminSettingsShell slug={slug}>
       <div className="mx-auto max-w-2xl space-y-6">
-        <Link href={`/${slug}/admin`}><Button variant="ghost" size="sm" className="gap-1 mb-4"><ArrowLeft className="h-4 w-4" /> Voltar</Button></Link>
         <PageHeader title="Configurações" description="Ajuste as configurações do seu salão" />
         <Card>
           <CardHeader><CardTitle>Informações do Salão</CardTitle></CardHeader>
@@ -50,6 +48,6 @@ export function SettingsForm({ slug, name: initName, phone: initPhone, address: 
           </CardContent>
         </Card>
       </div>
-    </div>
+    </TenantAdminSettingsShell>
   )
 }

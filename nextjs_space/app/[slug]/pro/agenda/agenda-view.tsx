@@ -5,10 +5,11 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { PageHeader } from '@/components/layouts/page-header'
-import { ArrowLeft, ChevronLeft, ChevronRight, Calendar } from 'lucide-react'
-import Link from 'next/link'
+import { ChevronLeft, ChevronRight, Calendar } from 'lucide-react'
 import { ClientOnly } from '@/components/client-only'
 import { AppointmentActions } from '@/components/appointment-actions'
+import { ProfessionalPanelShell } from '@/components/layouts/professional-panel-shell'
+import { Skeleton } from '@/components/ui/skeleton'
 
 interface Appt { id: string; clientId: string; clientName: string; clientPhone: string; serviceName: string; couponCode: string | null; startTime: string; endTime: string; status: string; date: string; notes: string | null }
 interface Sched { id: string; dayOfWeek: number; startTime: string; endTime: string }
@@ -35,10 +36,8 @@ function AgendaContent({ slug, professionalId, professionalName, appointments, s
   }, [weekStart])
 
   return (
-    <div className="min-h-screen bg-background p-4 md:p-8">
-      <div className="mx-auto max-w-4xl space-y-6">
-        <Link href={`/${slug}/pro`}><Button variant="ghost" size="sm" className="gap-1"><ArrowLeft className="h-4 w-4" /> Voltar</Button></Link>
-        <PageHeader title="Agenda" description="Visualize e gerencie seus horários" />
+    <div className="mx-auto max-w-4xl space-y-6">
+      <PageHeader title="Agenda" description="Visualize e gerencie seus horários" />
 
         <Card>
           <CardHeader className="flex flex-row items-center justify-between">
@@ -50,7 +49,8 @@ function AgendaContent({ slug, professionalId, professionalName, appointments, s
             </div>
           </CardHeader>
           <CardContent>
-            <div className="grid grid-cols-7 gap-2">
+            <div className="overflow-x-auto">
+              <div className="grid min-w-[700px] grid-cols-7 gap-2">
               {days.map((day: Date) => {
                 const dateStr = day.toISOString().split('T')[0]
                 const dayAppts = (appointments ?? []).filter((a: Appt) => a.date?.startsWith?.(dateStr ?? ''))
@@ -72,6 +72,7 @@ function AgendaContent({ slug, professionalId, professionalName, appointments, s
                   </div>
                 )
               })}
+              </div>
             </div>
           </CardContent>
         </Card>
@@ -90,13 +91,22 @@ function AgendaContent({ slug, professionalId, professionalName, appointments, s
             </div>
           </CardContent>
         </Card>
-      </div>
     </div>
   )
 }
 
 export function AgendaView(props: { slug: string; professionalId: string; professionalName: string; appointments: Appt[]; schedules: Sched[] }) {
-  return <ClientOnly fallback={<div className="p-8 text-center text-muted-foreground">Carregando agenda...</div>}>
-    <AgendaContent {...props} />
-  </ClientOnly>
+  return (
+    <ProfessionalPanelShell slug={props.slug} activeSection="agenda">
+      <ClientOnly fallback={
+        <div className="mx-auto max-w-4xl space-y-4">
+          <Skeleton className="h-8 w-56" />
+          <Skeleton className="h-64 w-full rounded-lg" />
+          <Skeleton className="h-40 w-full rounded-lg" />
+        </div>
+      }>
+        <AgendaContent {...props} />
+      </ClientOnly>
+    </ProfessionalPanelShell>
+  )
 }

@@ -112,3 +112,18 @@ Este documento reúne todas as funcionalidades, ajustes de arquitetura, rotas de
 - **Variáveis disponíveis**:
   - `{cliente}`, `{profissional}`, `{servico}`, `{data}` e `{horario}` para uso nos textos personalizados.
   - A ação de WhatsApp no agendamento abre um seletor com as mensagens do profissional, mostra uma prévia com as variáveis preenchidas e permite abrir o WhatsApp para envio.
+
+## 8. Navegação e Experiência dos Painéis
+
+- **Navegação compartilhada do Profissional**:
+  - Criado um shell reutilizável para o dashboard e as telas de Agenda, Clientes, Procedimentos, Cupons, Mensagens e Prontuários.
+  - O item selecionado acompanha a rota e as abas do dashboard são refletidas na query string para preservar a navegação ao atualizar ou usar voltar/avançar.
+- **Cabeçalho autenticado**:
+  - Mantido o cabeçalho superior fixo com menu mobile e ação de sair no canto superior direito; removidos os controles de tema e logout duplicados das barras laterais.
+  - Tema escuro premium fixado no `ThemeProvider`, sem alternância por preferência do sistema.
+- **Painel Administrativo**:
+  - Compartilhado o shell nas telas de configurações e mensagens, preservando a navegação do salão.
+- **Responsividade e feedback visual**:
+  - Aplicadas transições, estados de foco visíveis, conteúdo responsivo e rolagem horizontal para áreas que excedem a largura disponível.
+  - Ajustados os cards KPI do profissional para evitar truncamento dos rótulos e subtítulos.
+  - Padronizados estados vazios e adicionados skeletons para carregamento das páginas do Profissional.

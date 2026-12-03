@@ -9,12 +9,13 @@ import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { PageHeader } from '@/components/layouts/page-header'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Plus, Tag, ArrowLeft, Trash2 } from 'lucide-react'
+import { Plus, Tag, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useRouter } from 'next/navigation'
-import Link from 'next/link'
 import { SafeDate } from '@/components/safe-format'
 import { parseDecimalInput } from '@/lib/number-format'
+import { ProfessionalPanelShell } from '@/components/layouts/professional-panel-shell'
+import { EmptyState } from '@/components/layouts/empty-state'
 
 interface Cpn { id: string; code: string; type: string; value: number; validUntil: string | null; maxUses: number | null; usedCount: number; active: boolean; singleUsePerClient: boolean; professionalId?: string; professionalName?: string }
 interface ProOption { id: string; name: string }
@@ -111,10 +112,9 @@ export function CouponsClient({ slug, proId, professionals, coupons, embedded = 
     }
   }
 
-  return (
-    <div className={embedded ? 'space-y-6' : 'min-h-screen bg-background p-4 md:p-8'}>
+  const content = (
+    <div className={embedded ? 'space-y-6' : undefined}>
       <div className="mx-auto max-w-3xl space-y-6">
-        {!embedded && <Link href={`/${slug}/pro`}><Button variant="ghost" size="sm" className="gap-1"><ArrowLeft className="h-4 w-4" /> Voltar</Button></Link>}
         <PageHeader title="Cupons de Desconto" description="Crie e gerencie seus cupons" actions={
           <Dialog open={show} onOpenChange={setShow}>
             <DialogTrigger asChild><Button size="sm" className="gap-1"><Plus className="h-4 w-4" /> Novo Cupom</Button></DialogTrigger>
@@ -218,9 +218,13 @@ export function CouponsClient({ slug, proId, professionals, coupons, embedded = 
               </CardContent>
             </Card>
           ))}
-          {(coupons?.length ?? 0) === 0 && <p className="text-center text-muted-foreground">Nenhum cupom</p>}
+          {(coupons?.length ?? 0) === 0 && <EmptyState icon={<Tag className="h-6 w-6" />} title="Nenhum cupom cadastrado" description="Crie um cupom para oferecer descontos aos seus clientes." />}
         </div>
       </div>
     </div>
   )
+
+  return embedded
+    ? content
+    : <ProfessionalPanelShell slug={slug} activeSection="coupons">{content}</ProfessionalPanelShell>
 }

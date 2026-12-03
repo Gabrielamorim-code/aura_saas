@@ -1,9 +1,8 @@
 'use client'
 
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft, Copy, MessageSquare, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Copy, MessageSquare, Pencil, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -23,6 +22,11 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { PageHeader } from '@/components/layouts/page-header'
+import {
+  ProfessionalPanelShell,
+  TenantAdminSettingsShell,
+} from '@/components/layouts/professional-panel-shell'
+import { EmptyState } from '@/components/layouts/empty-state'
 
 interface ProfessionalMessage {
   id: string
@@ -188,14 +192,9 @@ export function MessagesClient({
     }
   }
 
-  return (
-    <main className="min-h-screen bg-background p-4 md:p-8">
+  const content = (
+    <div className="space-y-6">
       <div className="mx-auto max-w-5xl space-y-6">
-        <Link href={role === 'PROFESSIONAL' ? `/${slug}/pro` : `/${slug}/admin`}>
-          <Button variant="ghost" size="sm" className="gap-1">
-            <ArrowLeft className="h-4 w-4" /> Voltar ao painel
-          </Button>
-        </Link>
         <PageHeader
           title="Mensagens personalizadas"
           description="Crie textos reutilizáveis para a comunicação com seus clientes."
@@ -247,19 +246,14 @@ export function MessagesClient({
           </div>
         ) : (
           <Card>
-            <CardContent className="flex flex-col items-center gap-3 py-12 text-center">
-              <MessageSquare className="h-8 w-8 text-muted-foreground" />
-              <div>
-                <p className="font-medium">Nenhuma mensagem cadastrada</p>
-                <p className="text-sm text-muted-foreground">
-                  Crie uma mensagem para reutilizar na comunicação com seus clientes.
-                </p>
-              </div>
-              {!professionals.length && (
-                <p className="text-sm text-muted-foreground">
-                  Cadastre um profissional antes de criar mensagens.
-                </p>
-              )}
+            <CardContent>
+              <EmptyState
+                icon={<MessageSquare className="h-8 w-8" />}
+                title="Nenhuma mensagem cadastrada"
+                description="Crie uma mensagem para reutilizar na comunicação com seus clientes."
+                detail={!professionals.length ? 'Cadastre um profissional antes de criar mensagens.' : undefined}
+                className="border-0 bg-transparent py-4"
+              />
             </CardContent>
           </Card>
         )}
@@ -364,6 +358,10 @@ export function MessagesClient({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </main>
+    </div>
   )
+
+  return role === 'PROFESSIONAL'
+    ? <ProfessionalPanelShell slug={slug} activeSection="messages">{content}</ProfessionalPanelShell>
+    : <TenantAdminSettingsShell slug={slug}>{content}</TenantAdminSettingsShell>
 }

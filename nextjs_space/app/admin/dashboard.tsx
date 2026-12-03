@@ -9,7 +9,6 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { ThemeToggle } from '@/components/theme-toggle'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -19,7 +18,6 @@ import {
   Calendar,
   Plus,
   Sparkles,
-  LogOut,
   Search,
   ToggleLeft,
   ToggleRight,
@@ -33,7 +31,6 @@ import {
   ArrowRight,
   MessageSquare,
 } from 'lucide-react'
-import { signOut } from 'next-auth/react'
 import { toast } from 'sonner'
 import { useRouter } from 'next/navigation'
 import { SafeDate } from '@/components/safe-format'
@@ -89,23 +86,9 @@ export function SuperAdminDashboard({
   allAppointments: AppointmentRow[]
 }) {
   const [activeTab, setActiveTab] = useState<'overview' | 'saloes' | 'usuarios' | 'agendamentos' | 'simulador'>('overview')
-  const [signingOut, setSigningOut] = useState(false)
   const [search, setSearch] = useState('')
   const [userSearch, setUserSearch] = useState('')
   const [apptSearch, setApptSearch] = useState('')
-
-  async function handleSignOut() {
-    if (signingOut) return
-    setSigningOut(true)
-    try {
-      await signOut({ redirect: false })
-      window.location.replace('/login')
-    } catch (error) {
-      console.error('Sign out error:', error)
-      toast.error('Não foi possível encerrar a sessão. Tente novamente.')
-      setSigningOut(false)
-    }
-  }
 
   // Modal Novo Salão
   const [showCreate, setShowCreate] = useState(false)
@@ -292,19 +275,6 @@ export function SuperAdminDashboard({
           <Eye className="h-4 w-4" /> Acessar Telas do Salão
         </Button>
       </nav>
-      <div data-sidebar-footer className="border-t p-3 space-y-2">
-        <ThemeToggle />
-        <Button
-          variant="ghost"
-          size="sm"
-          className="w-full justify-start gap-2"
-          onClick={handleSignOut}
-          disabled={signingOut}
-          title="Sair"
-        >
-          <LogOut className="h-4 w-4" /> {signingOut ? 'Saindo...' : 'Sair'}
-        </Button>
-      </div>
     </div>
   )
 
