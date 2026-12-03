@@ -10,7 +10,8 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { PageHeader } from '@/components/layouts/page-header'
 import { CalendarTimePicker } from '@/components/calendar-time-picker'
-import { CalendarDays, Sparkles, LogOut, Scissors, Clock, Star, Zap, User } from 'lucide-react'
+import { CalendarDays, LogOut, Scissors, Clock, Star, Zap, User } from 'lucide-react'
+import { BrandLogo } from '@/components/brand-logo'
 import { signOut } from 'next-auth/react'
 import { toast } from 'sonner'
 import { useRouter } from 'next/navigation'
@@ -218,7 +219,7 @@ export function ClientHome({ slug, tenantName, upcoming, past, lastProId, lastPr
       <header className="sticky top-0 z-30 border-b border-border/50 bg-background/95 backdrop-blur-xl">
         <div className="mx-auto flex max-w-3xl items-center justify-between px-4 py-3">
           <div className="flex items-center gap-2">
-            <Sparkles className="h-5 w-5 text-primary" />
+            <BrandLogo size="sm" />
             <span className="font-display text-lg font-bold">{tenantName}</span>
           </div>
           <div className="flex items-center gap-2">

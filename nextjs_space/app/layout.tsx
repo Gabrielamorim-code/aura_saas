@@ -17,9 +17,12 @@ export const metadata: Metadata = {
   title: { default: 'Aura - Agendamento Premium', template: '%s | Aura' },
   description: 'Plataforma de agendamento para beleza e serviços. Agende online com praticidade e elegância.',
   icons: {
-    icon: '/favicon.svg',
-    shortcut: '/favicon.svg',
-    apple: '/icon-192.png',
+    icon: [
+      { url: '/aura-logo-192.png', type: 'image/png', sizes: '192x192' },
+      { url: '/aura-logo-512.png', type: 'image/png', sizes: '512x512' },
+    ],
+    shortcut: '/aura-logo-192.png',
+    apple: '/aura-logo-192.png',
   },
   openGraph: {
     title: 'Aura - Agendamento Premium',

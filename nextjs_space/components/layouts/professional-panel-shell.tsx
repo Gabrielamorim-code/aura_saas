@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 import { AppShell } from '@/components/layouts/app-shell'
 import { Button } from '@/components/ui/button'
+import { BrandLogo } from '@/components/brand-logo'
 import { cn } from '@/lib/utils'
 
 export type ProfessionalPanelSection =
@@ -79,7 +80,7 @@ export function ProfessionalPanelShell({
   const sidebar = (
     <div className="flex h-full flex-col">
       <div data-sidebar-header className="flex items-center gap-2 px-4 py-6">
-        <CalendarDays className="h-6 w-6 shrink-0 text-primary" />
+        <BrandLogo size="sm" />
         <div className="min-w-0">
           <span className="block truncate font-display text-lg font-bold leading-tight">
             {professionalName || 'Painel Profissional'}
@@ -147,7 +148,7 @@ export function TenantAdminSettingsShell({
   const sidebar = (
     <div className="flex h-full flex-col">
       <div data-sidebar-header className="flex items-center gap-2 px-4 py-6">
-        <CalendarDays className="h-6 w-6 shrink-0 text-primary" />
+        <BrandLogo size="sm" />
         <span className="truncate font-display text-lg font-bold">Admin do Salão</span>
       </div>
       <nav data-sidebar-nav aria-label="Navegação administrativa" className="flex-1 space-y-1 px-3">

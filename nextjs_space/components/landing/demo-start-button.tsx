@@ -12,10 +12,16 @@ export function DemoStartButton() {
     if (loading) return
     setLoading(true)
     try {
-      const response = await fetch('/api/demo/start', { method: 'POST' })
+      const response = await fetch('/api/demo/start', {
+        method: 'POST',
+        cache: 'no-store',
+      })
       const data = await response.json()
       if (!response.ok) {
         throw new Error(data?.error ?? 'Não foi possível iniciar a demonstração.')
+      }
+      if (!data?.email || !data?.password || !data?.tenantSlug || !data?.redirectUrl) {
+        throw new Error('A resposta do servidor não contém os dados necessários para iniciar a demonstração.')
       }
 
       const result = await signIn('credentials', {
@@ -53,7 +59,7 @@ export function DemoStartButton() {
       onClick={startDemo}
       loading={loading}
     >
-      Ver Demo
+      {loading ? 'Preparando demonstração...' : 'Ver Demo'}
     </Button>
   )
 }

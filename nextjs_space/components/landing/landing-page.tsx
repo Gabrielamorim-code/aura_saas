@@ -3,6 +3,7 @@
 import { motion } from 'framer-motion'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
+import { BrandLogo } from '@/components/brand-logo'
 import { Calendar, Users, Scissors, Clock, Shield, Smartphone, Star, ArrowRight, Sparkles } from 'lucide-react'
 import Link from 'next/link'
 import { DemoStartButton } from './demo-start-button'
@@ -23,8 +24,7 @@ export function LandingPage() {
       <header className="sticky top-0 z-50 border-b border-border/50 bg-background/80 backdrop-blur-xl">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3">
           <div className="flex items-center gap-2">
-            <Sparkles className="h-6 w-6 text-primary" />
-            <span className="font-display text-xl font-bold tracking-tight">Aura</span>
+            <BrandLogo size="md" className="h-14 w-14" />
           </div>
           <div className="flex items-center gap-3">
             <Link href="/login">
@@ -135,8 +135,7 @@ export function LandingPage() {
       <footer className="border-t border-border/50 bg-muted/30">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-6 text-sm text-muted-foreground">
           <div className="flex items-center gap-2">
-            <Sparkles className="h-4 w-4 text-primary" />
-            <span className="font-display font-semibold">Aura</span>
+            <BrandLogo size="sm" className="h-10 w-10" />
           </div>
           <span>© 2026 Aura. Todos os direitos reservados.</span>
         </div>

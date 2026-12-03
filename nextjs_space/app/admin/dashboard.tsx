@@ -17,7 +17,6 @@ import {
   Users,
   Calendar,
   Plus,
-  Sparkles,
   Search,
   ToggleLeft,
   ToggleRight,
@@ -35,6 +34,7 @@ import { toast } from 'sonner'
 import { useRouter } from 'next/navigation'
 import { SafeDate } from '@/components/safe-format'
 import Link from 'next/link'
+import { BrandLogo } from '@/components/brand-logo'
 
 export interface TenantRow {
   id: string
@@ -235,8 +235,8 @@ export function SuperAdminDashboard({
   const sidebar = (
     <div className="flex h-full flex-col">
       <div data-sidebar-header className="flex items-center gap-2 px-4 py-6">
-        <Sparkles className="h-6 w-6 text-primary" />
-        <span className="font-display text-lg font-bold">Aura Admin</span>
+        <BrandLogo size="sm" />
+        <span className="font-display text-lg font-bold">Admin</span>
       </div>
       <nav data-sidebar-nav className="flex-1 space-y-1 px-3">
         <Button
