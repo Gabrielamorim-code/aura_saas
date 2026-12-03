@@ -127,7 +127,14 @@ Este documento reúne todas as funcionalidades, ajustes de arquitetura, rotas de
   - Aplicadas transições, estados de foco visíveis, conteúdo responsivo e rolagem horizontal para áreas que excedem a largura disponível.
   - Ajustados os cards KPI do profissional para evitar truncamento dos rótulos e subtítulos.
   - Padronizados estados vazios e adicionados skeletons para carregamento das páginas do Profissional.
+
 - **Mensagens integradas ao painel do profissional**:
   - A aba e o item da sidebar abrem Mensagens dentro do dashboard em `?tab=messages`, preservando o cabeçalho, métricas e navegação.
   - O acesso direto de profissionais a `/pro/messages` redireciona para a aba integrada; o acesso administrativo existente permanece disponível.
   - Cabeçalho e cards de mensagens seguem a largura do painel, com títulos alinhados, prévia legível e ações alinhadas ao rodapé dos cards.
+
+## 9. Ambiente de Demonstração
+
+- O botão **Ver Demo** cria um tenant novo e isolado pelo `tenantId` a cada acesso, popula os dados em uma única transação e autentica o visitante como admin do salão de demonstração.
+- O seed inclui duas profissionais, horários de segunda a sábado, quatro serviços, três clientes, quatro agendamentos nas datas de hoje e amanhã pelo calendário de `America/Sao_Paulo`, um prontuário, um cupom e dois modelos de mensagens.
+- Slugs e e-mails levam um sufixo aleatório por tenant para evitar colisões entre sessões. O projeto usa o schema Prisma compartilhado e o isolamento multi-tenant existente, não um schema PostgreSQL separado chamado `demo`.
