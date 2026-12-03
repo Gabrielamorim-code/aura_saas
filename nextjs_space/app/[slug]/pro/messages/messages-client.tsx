@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useRouter } from 'next/navigation'
-import { Copy, MessageSquare, Pencil, Plus, Trash2 } from 'lucide-react'
+import Link from 'next/link'
+import { ArrowLeft, Copy, MessageSquare, Pencil, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -195,6 +196,12 @@ export function MessagesClient({
   const panelContent = (
     <div className="space-y-6">
       <div className="mx-auto max-w-5xl space-y-6">
+        <Button asChild variant="ghost" size="sm" className="gap-1">
+          <Link href={`/${slug}/pro`}>
+            <ArrowLeft className="h-4 w-4" />
+            Voltar
+          </Link>
+        </Button>
         <PageHeader
           title="Mensagens personalizadas"
           description="Crie textos reutilizáveis para a comunicação com seus clientes."
