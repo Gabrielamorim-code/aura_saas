@@ -30,7 +30,8 @@ import {
   Clock,
   UserCheck,
   ShieldAlert,
-  ArrowRight
+  ArrowRight,
+  MessageSquare,
 } from 'lucide-react'
 import { signOut } from 'next-auth/react'
 import { toast } from 'sonner'
@@ -783,6 +784,27 @@ export function SuperAdminDashboard({
                           <Link href={`/${selectedTenantSlug}/pro`} target="_blank">
                             <Button size="sm" variant="outline" className="w-full gap-1">
                               Acessar Tela Pro <ExternalLink className="h-3.5 w-3.5" />
+                            </Button>
+                          </Link>
+                        </div>
+                      </Card>
+
+                      {/* Mensagens personalizadas */}
+                      <Card className="p-4 border bg-card hover:border-primary/50 transition-colors">
+                        <div className="flex items-start justify-between">
+                          <div>
+                            <h4 className="font-semibold text-base flex items-center gap-1.5">
+                              <MessageSquare className="h-4 w-4 text-primary" /> Mensagens
+                            </h4>
+                            <p className="text-xs text-muted-foreground mt-1">
+                              Cadastrar e gerenciar mensagens dos profissionais
+                            </p>
+                          </div>
+                        </div>
+                        <div className="mt-4">
+                          <Link href={`/${selectedTenantSlug}/pro/messages`} target="_blank">
+                            <Button size="sm" variant="outline" className="w-full gap-1">
+                              Acessar Mensagens <ExternalLink className="h-3.5 w-3.5" />
                             </Button>
                           </Link>
                         </div>
