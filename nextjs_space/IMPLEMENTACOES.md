@@ -98,3 +98,16 @@ Este documento reúne todas as funcionalidades, ajustes de arquitetura, rotas de
   - Isso garantiu que agendamentos criados sejam salvos no dia correto e imediatamente ocultados na listagem de horários disponíveis do profissional.
 - **Limpeza Geral**:
   - Removido import não utilizado de `auth` em `available-slots/route.ts` e excluídos scripts temporários de verificação (`scripts/test-appts.ts`, `scripts/test-pros.ts`, `scripts/check-appts.mjs`).
+
+## 7. Mensagens Personalizadas por Profissional
+
+- **Banco de Dados**:
+  - Adicionado o model `ProfessionalMessageTemplate`, vinculado ao profissional e ao salão, com exclusão em cascata e índices para as relações.
+- **API Multi-Tenant**:
+  - Criadas rotas para listar/criar, editar e excluir mensagens em `app/api/tenant/[slug]/professional-messages`.
+  - Profissionais só acessam seus próprios registros; Admins podem gerenciar mensagens de profissionais do salão selecionado.
+- **Painel**:
+  - Adicionada a tela `app/[slug]/pro/messages` com cadastro e edição de nome e texto, seleção de profissional para Admin, inserção de variáveis, contador de caracteres, cópia e exclusão com confirmação.
+  - Incluídos atalhos para Mensagens nos menus do Profissional e do Admin do Salão.
+- **Variáveis disponíveis**:
+  - `{cliente}`, `{profissional}`, `{servico}`, `{data}` e `{horario}` para uso nos textos personalizados.

@@ -32,7 +32,8 @@ import {
   UserPlus2,
   Trash2,
   Check,
-  Tag
+  Tag,
+  MessageSquare,
 } from 'lucide-react'
 import { signOut } from 'next-auth/react'
 import { toast } from 'sonner'
@@ -616,6 +617,11 @@ export function TenantAdminDashboard({
         >
           <Tag className="h-4 w-4" /> Cupons ({coupons.length})
         </Button>
+        <Link href={`/${slug}/pro/messages`}>
+          <Button variant="ghost" className="w-full justify-start gap-2">
+            <MessageSquare className="h-4 w-4" /> Mensagens
+          </Button>
+        </Link>
         <Link href={`/${slug}/admin/settings`}>
           <Button variant="ghost" className="w-full justify-start gap-2">
             <Settings className="h-4 w-4" /> Dados do Salão

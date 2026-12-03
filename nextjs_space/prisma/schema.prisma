@@ -49,6 +49,7 @@ model Tenant {
   clientRecords   ClientRecord[]
   inviteLinks     InviteLink[]
   messageTemplates MessageTemplate[]
+  professionalMessageTemplates ProfessionalMessageTemplate[]
 
   @@index([slug])
 }
@@ -97,6 +98,7 @@ model Professional {
   coupons       Coupon[]
   clientRecords ClientRecord[] @relation("ProfessionalRecords")
   messageTemplates MessageTemplate[]
+  professionalMessageTemplates ProfessionalMessageTemplate[]
   assignedClients  User[]        @relation("ClientPrimaryPro")
 
   @@index([tenantId])
@@ -245,6 +247,21 @@ model MessageTemplate {
   content         String
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
+
+  @@index([professionalId])
+  @@index([tenantId])
+}
+
+model ProfessionalMessageTemplate {
+  id             String       @id @default(cuid())
+  name           String
+  content        String
+  professionalId String
+  professional   Professional @relation(fields: [professionalId], references: [id], onDelete: Cascade)
+  tenantId       String
+  tenant         Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
 
   @@index([professionalId])
   @@index([tenantId])
