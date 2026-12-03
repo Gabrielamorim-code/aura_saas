@@ -23,6 +23,7 @@ export default async function ProPage({
     'schedules',
     'blocks',
     'coupons',
+    'messages',
     'new_booking',
   ]
   const initialTab = dashboardTabs.includes(tab as ProfessionalDashboardTab)
@@ -80,7 +81,7 @@ export default async function ProPage({
   weekStart.setDate(weekStart.getDate() - weekStart.getDay())
 
   // Busca dados RESTRITOS exclusivamente a este profissional
-  const [appointments, services, schedules, blocks, clients, coupons] = await Promise.all([
+  const [appointments, services, schedules, blocks, clients, coupons, messages] = await Promise.all([
     prisma.appointment.findMany({
       where: { professionalId: proId, tenantId: tenant.id },
       include: {
@@ -117,6 +118,11 @@ export default async function ProPage({
       orderBy: { name: 'asc' },
     }),
     prisma.coupon.findMany({ where: { professionalId: proId, tenantId: tenant.id }, orderBy: { createdAt: 'desc' } }),
+    prisma.professionalMessageTemplate.findMany({
+      where: { professionalId: proId, tenantId: tenant.id },
+      include: { professional: { select: { user: { select: { name: true } } } } },
+      orderBy: { updatedAt: 'desc' },
+    }),
   ])
 
   return (
@@ -182,6 +188,15 @@ export default async function ProPage({
         usedCount: coupon.usedCount,
         active: coupon.active,
         singleUsePerClient: coupon.singleUsePerClient,
+      }))}
+      messages={messages.map((message) => ({
+        id: message.id,
+        name: message.name,
+        content: message.content,
+        professionalId: message.professionalId,
+        professionalName: message.professional.user.name,
+        createdAt: message.createdAt.toISOString(),
+        updatedAt: message.updatedAt.toISOString(),
       }))}
     />
   )

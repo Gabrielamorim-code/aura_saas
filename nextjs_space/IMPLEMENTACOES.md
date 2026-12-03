@@ -127,3 +127,7 @@ Este documento reúne todas as funcionalidades, ajustes de arquitetura, rotas de
   - Aplicadas transições, estados de foco visíveis, conteúdo responsivo e rolagem horizontal para áreas que excedem a largura disponível.
   - Ajustados os cards KPI do profissional para evitar truncamento dos rótulos e subtítulos.
   - Padronizados estados vazios e adicionados skeletons para carregamento das páginas do Profissional.
+- **Mensagens integradas ao painel do profissional**:
+  - A aba e o item da sidebar abrem Mensagens dentro do dashboard em `?tab=messages`, preservando o cabeçalho, métricas e navegação.
+  - O acesso direto de profissionais a `/pro/messages` redireciona para a aba integrada; o acesso administrativo existente permanece disponível.
+  - Cabeçalho e cards de mensagens seguem a largura do painel, com títulos alinhados, prévia legível e ações alinhadas ao rodapé dos cards.

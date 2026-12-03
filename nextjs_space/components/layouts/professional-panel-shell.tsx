@@ -32,7 +32,7 @@ export type ProfessionalPanelSection =
 
 export type ProfessionalDashboardTab = Exclude<
   ProfessionalPanelSection,
-  'messages' | 'agenda' | 'records'
+  'agenda' | 'records'
 > | 'new_booking'
 
 const navigation = [

@@ -30,12 +30,12 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useRouter, useSearchParams } from 'next/navigation'
-import Link from 'next/link'
 import { SafeDate } from '@/components/safe-format'
 import { CalendarTimePicker } from '@/components/calendar-time-picker'
 import { ScheduleGrid } from '@/components/schedule-grid'
 import { AppointmentActions } from '@/components/appointment-actions'
 import { CouponsClient } from './coupons/coupons-client'
+import { MessagesClient } from './messages/messages-client'
 import { InviteLinkDialog } from '@/components/invite-link-dialog'
 import { parseDecimalInput } from '@/lib/number-format'
 import {
@@ -105,6 +105,16 @@ interface CouponRow {
   singleUsePerClient: boolean
 }
 
+interface ProfessionalMessageRow {
+  id: string
+  name: string
+  content: string
+  professionalId: string
+  professionalName: string
+  createdAt: string
+  updatedAt: string
+}
+
 const appointmentStatusLabel: Record<string, string> = {
   PENDING: 'Pendente',
   CONFIRMED: 'Confirmado',
@@ -127,6 +137,7 @@ export function ProDashboard({
   blocks,
   clients,
   coupons,
+  messages,
 }: {
   slug: string
   initialTab: ProfessionalDashboardTab
@@ -141,6 +152,7 @@ export function ProDashboard({
   blocks: BlockRow[]
   clients: ClientRow[]
   coupons: CouponRow[]
+  messages: ProfessionalMessageRow[]
 }) {
   const [activeTab, setActiveTab] = useState<ProfessionalDashboardTab>(initialTab)
   const router = useRouter()
@@ -150,7 +162,7 @@ export function ProDashboard({
   useEffect(() => {
     const dashboardTabs: ProfessionalDashboardTab[] = [
       'overview', 'appts_today', 'appts_all', 'clients', 'services',
-      'schedules', 'blocks', 'coupons', 'new_booking',
+      'schedules', 'blocks', 'coupons', 'messages', 'new_booking',
     ]
     setActiveTab(
       queryTab && dashboardTabs.includes(queryTab as ProfessionalDashboardTab)
@@ -166,15 +178,10 @@ export function ProDashboard({
   }
 
   function navigateDashboardTab(value: string) {
-    if (value === 'messages') router.push(`/${slug}/pro/messages`)
-    else selectDashboardTab(value as ProfessionalDashboardTab)
+    selectDashboardTab(value as ProfessionalDashboardTab)
   }
 
   function navigateSidebar(section: ProfessionalPanelSection) {
-    if (section === 'messages') {
-      router.push(`/${slug}/pro/messages`)
-      return
-    }
     if (section === 'agenda') {
       router.push(`/${slug}/pro/agenda`)
       return
@@ -666,9 +673,7 @@ export function ProDashboard({
             <TabsTrigger className="shrink-0" value="clients">Clientes</TabsTrigger>
             <TabsTrigger className="shrink-0" value="services">Procedimentos</TabsTrigger>
             <TabsTrigger className="shrink-0" value="coupons">Cupons</TabsTrigger>
-            <TabsTrigger className="shrink-0" value="messages" asChild>
-              <Link href={`/${slug}/pro/messages`}>Mensagens</Link>
-            </TabsTrigger>
+            <TabsTrigger className="shrink-0" value="messages">Mensagens</TabsTrigger>
             <TabsTrigger className="shrink-0" value="schedules">Horários</TabsTrigger>
             <TabsTrigger className="shrink-0" value="blocks">Bloqueios ({blocks.length})</TabsTrigger>
           </TabsList>
@@ -1106,6 +1111,17 @@ export function ProDashboard({
 
           <TabsContent value="coupons" className="pt-4">
             <CouponsClient slug={slug} proId={proId} coupons={coupons} embedded />
+          </TabsContent>
+
+          <TabsContent value="messages" className="pt-4">
+            <MessagesClient
+              slug={slug}
+              role="PROFESSIONAL"
+              professionalId={proId}
+              professionals={[{ id: proId, name: proName }]}
+              initialMessages={messages}
+              embedded
+            />
           </TabsContent>
 
           {/* ABA 6: HORÁRIOS DE ATENDIMENTO */}

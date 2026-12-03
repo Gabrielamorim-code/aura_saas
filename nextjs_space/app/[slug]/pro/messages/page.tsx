@@ -24,6 +24,7 @@ export default async function ProfessionalMessagesPage({
     redirect(roleHome)
   }
   if (role !== 'SUPER_ADMIN' && user.tenantSlug !== slug) redirect(roleHome)
+  if (role === 'PROFESSIONAL') redirect(`/${slug}/pro?tab=messages`)
 
   const tenant = await prisma.tenant.findUnique({
     where: { slug },
