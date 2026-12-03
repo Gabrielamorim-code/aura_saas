@@ -509,14 +509,14 @@ export function ProDashboard({
 
   const sidebar = (
     <div className="flex h-full flex-col">
-      <div className="flex items-center gap-2 px-4 py-6">
+      <div data-sidebar-header className="flex items-center gap-2 px-4 py-6">
         <Sparkles className="h-6 w-6 text-primary" />
         <div>
           <span className="font-display text-lg font-bold block leading-tight">{proName}</span>
           <span className="text-xs text-muted-foreground">{tenantName}</span>
         </div>
       </div>
-      <nav className="flex-1 space-y-1 px-3">
+      <nav data-sidebar-nav className="flex-1 space-y-1 px-3">
         <Button
           variant={activeTab === 'overview' ? 'secondary' : 'ghost'}
           className="w-full justify-start gap-2"
@@ -574,7 +574,7 @@ export function ProDashboard({
           <Ban className="h-4 w-4" /> Bloqueios de Horário ({blocks.length})
         </Button>
       </nav>
-      <div className="border-t p-3 space-y-2">
+      <div data-sidebar-footer className="border-t p-3 space-y-2">
         <ThemeToggle />
         <Button
           variant="ghost"
@@ -582,6 +582,7 @@ export function ProDashboard({
           className="w-full justify-start gap-2"
           onClick={handleSignOut}
           disabled={signingOut}
+          title="Sair"
         >
           <LogOut className="h-4 w-4" /> {signingOut ? 'Saindo...' : 'Sair'}
         </Button>
@@ -812,7 +813,7 @@ export function ProDashboard({
                           <th className="p-3">Duração</th>
                           <th className="p-3">Valor</th>
                           <th className="p-3">Status</th>
-                          <th className="p-3">Ações</th>
+                          <th className="min-w-[320px] p-3">Ações</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y">
@@ -833,7 +834,7 @@ export function ProDashboard({
                                 {appointmentStatusLabel[a.status] ?? a.status}
                               </Badge>
                             </td>
-                            <td className="p-3">
+                            <td className="min-w-[320px] p-3">
                               <AppointmentActions slug={slug} professionalId={proId} appointment={a} />
                             </td>
                           </tr>
@@ -875,7 +876,7 @@ export function ProDashboard({
                         <th className="p-3">Duração</th>
                         <th className="p-3">Valor</th>
                         <th className="p-3">Status</th>
-                        <th className="p-3">Ações</th>
+                        <th className="min-w-[320px] p-3">Ações</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y">
@@ -907,7 +908,7 @@ export function ProDashboard({
                                 {appointmentStatusLabel[a.status] ?? a.status}
                               </Badge>
                             </td>
-                            <td className="p-3">
+                            <td className="min-w-[320px] p-3">
                               <AppointmentActions slug={slug} professionalId={proId} appointment={a} />
                             </td>
                           </tr>

@@ -112,16 +112,33 @@ export function AppointmentActions({ slug, professionalId, appointment }: {
   }
 
   function whatsapp() {
-    const phone = appointment.clientPhone.replace(/\D/g, '')
-    const phoneWithCountry = phone ? (phone.startsWith('55') ? phone : `55${phone}`) : ''
-    const appointmentDate = new Date(`${appointment.date.slice(0, 10)}T12:00:00.000Z`)
+    const digits = (appointment.clientPhone || '').replace(/\D/g, '')
+    const phoneWithDdi = digits.length === 10 || digits.length === 11
+      ? `55${digits}`
+      : digits.startsWith('55') && (digits.length === 12 || digits.length === 13)
+        ? digits
+        : ''
+    const appointmentDate = new Date(`${appointment.date.slice(0, 10)}T12:00:00-03:00`)
+    const dateTime = new Date(`${appointment.date.slice(0, 10)}T${appointment.startTime}:00-03:00`)
     const date = appointmentDate.toLocaleDateString('pt-BR', {
       timeZone: 'America/Sao_Paulo',
-      dateStyle: 'short',
+      dateStyle: 'full',
     })
-    const link = `${window.location.origin}/confirmar/${appointment.id}`
-    const message = `Olá, ${appointment.clientName}! Confirme seu agendamento de ${appointment.serviceName} em ${date} às ${appointment.startTime}. Acesse: ${link}`
-    window.open(`https://wa.me/${phoneWithCountry}?text=${encodeURIComponent(message)}`, '_blank', 'noopener,noreferrer')
+    const time = dateTime.toLocaleTimeString('pt-BR', {
+      timeZone: 'America/Sao_Paulo',
+      hour: '2-digit',
+      minute: '2-digit',
+    })
+    const confirmationLink = `${window.location.origin}/confirmar/${appointment.id}`
+    const message = `Olá, ${appointment.clientName}! Confirme seu agendamento de ${appointment.serviceName} para ${date}, às ${time}. Acesse: ${confirmationLink}`
+    const encodedMessage = encodeURIComponent(message)
+    const url = phoneWithDdi
+      ? `https://wa.me/${phoneWithDdi}?text=${encodedMessage}`
+      : `https://api.whatsapp.com/send?text=${encodedMessage}`
+    window.open(url, '_blank', 'noopener,noreferrer')
+    if (!phoneWithDdi) {
+      toast.info('O WhatsApp foi aberto para você selecionar o contato manualmente.')
+    }
   }
 
   const canStart = appointment.status === 'PENDING' || appointment.status === 'CONFIRMED'
@@ -129,7 +146,10 @@ export function AppointmentActions({ slug, professionalId, appointment }: {
 
   return (
     <div className="flex flex-wrap gap-1">
-      <Button size="sm" variant="outline" aria-label="Solicitar confirmação pelo WhatsApp" onClick={whatsapp}><MessageCircle className="h-4 w-4" /></Button>
+      <Button size="sm" variant="outline" title="WhatsApp" aria-label="Abrir WhatsApp para solicitar confirmação" className="gap-1.5" onClick={whatsapp}>
+        <MessageCircle className="h-4 w-4" />
+        <span>WhatsApp</span>
+      </Button>
       {canStart && <Button size="sm" variant="outline" onClick={startAppointment}><Play className="mr-1 h-4 w-4" />Iniciar Atendimento</Button>}
       {canFinish && <Button size="sm" onClick={() => setCompleteDialog(true)}><CheckCircle2 className="mr-1 h-4 w-4" />Encerrar Atendimento</Button>}
       <Button size="sm" variant="ghost" aria-label="Abrir prontuário" onClick={openRecords}><FileText className="h-4 w-4" /></Button>
