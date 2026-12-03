@@ -1,6 +1,6 @@
 import { auth } from '@/auth'
 import { redirect } from 'next/navigation'
-import { prisma } from '@/lib/db'
+import { getDbForSlug } from '@/lib/db'
 import { getRoleHome } from '@/lib/auth-redirect'
 import type { ProfessionalDashboardTab } from '@/components/layouts/professional-panel-shell'
 import { ProDashboard } from './dashboard'
@@ -35,6 +35,7 @@ export default async function ProPage({
   const role = user.role
   const roleHome = getRoleHome(role, user.tenantSlug) ?? '/login'
   if (!['PROFESSIONAL', 'ADMIN'].includes(role ?? '') || user.tenantSlug !== slug) redirect(roleHome)
+  const prisma = getDbForSlug(slug)
 
   const tenant = await prisma.tenant.findUnique({
     where: { slug },

@@ -1,11 +1,12 @@
 export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
-import { prisma } from '@/lib/db'
+import { getDbForAppointmentId } from '@/lib/db'
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   try {
+    const prisma = await getDbForAppointmentId(id)
     const { status } = await request.json()
     if (status !== 'CONFIRMED' && status !== 'CANCELLED') {
       return NextResponse.json({ error: 'Ação inválida' }, { status: 400 })

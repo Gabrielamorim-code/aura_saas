@@ -1,7 +1,8 @@
 import { auth } from '@/auth'
-import { prisma } from '@/lib/db'
+import { getDbForSlug } from '@/lib/db'
 
 export async function resolveProfessionalMessageAccess(slug: string) {
+  const prisma = getDbForSlug(slug)
   const session = await auth()
   if (!session?.user) {
     return { ok: false as const, status: 401, error: 'É necessário entrar para acessar as mensagens.' }

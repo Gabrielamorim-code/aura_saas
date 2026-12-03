@@ -1,6 +1,6 @@
 import { auth } from '@/auth'
 import { redirect } from 'next/navigation'
-import { prisma } from '@/lib/db'
+import { getDbForSlug } from '@/lib/db'
 import { getRoleHome } from '@/lib/auth-redirect'
 import { AgendaView } from './agenda-view'
 
@@ -12,6 +12,7 @@ export default async function AgendaPage({ params }: { params: Promise<{ slug: s
   const roleHome = getRoleHome(user.role, user.tenantSlug) ?? '/login'
   if (!['PROFESSIONAL', 'ADMIN'].includes(user.role ?? '') || user.tenantSlug !== slug) redirect(roleHome)
 
+  const prisma = getDbForSlug(slug)
   const tenant = await prisma.tenant.findUnique({ where: { slug } })
   if (!tenant) redirect('/login')
   const proId = user.role === 'PROFESSIONAL'

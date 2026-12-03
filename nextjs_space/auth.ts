@@ -1,7 +1,7 @@
 import NextAuth from 'next-auth'
 import CredentialsProvider from 'next-auth/providers/credentials'
 import { PrismaAdapter } from '@auth/prisma-adapter'
-import { prisma } from '@/lib/db'
+import { getDemoPrisma, prisma } from '@/lib/db'
 import bcrypt from 'bcryptjs'
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
@@ -20,8 +20,10 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       },
       async authorize(credentials) {
         if (!credentials?.email || !credentials?.password) return null
-        const user = await prisma.user.findUnique({
-          where: { email: credentials.email as string },
+        const email = credentials.email as string
+        const db = email.toLowerCase().endsWith('@demo.aura') ? getDemoPrisma() : prisma
+        const user = await db.user.findUnique({
+          where: { email },
           include: { tenant: true, professional: true },
         })
         if (!user) return null

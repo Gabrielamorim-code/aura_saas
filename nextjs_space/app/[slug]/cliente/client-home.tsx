@@ -24,8 +24,8 @@ interface Svc { id: string; name: string; duration: number; price: number }
 interface Pro { id: string; name: string; services: Svc[] }
 interface AppliedCoupon { id: string; code: string; type: 'PERCENT' | 'FIXED'; value: number }
 
-export function ClientHome({ slug, tenantName, upcoming, past, lastProId, lastProName, professionals }: {
-  slug: string; tenantName: string; upcoming: Appt[]; past: Appt[]; lastProId: string | null; lastProName: string | null; professionals: Pro[]
+export function ClientHome({ slug, clientId, demoPreview = false, tenantName, upcoming, past, lastProId, lastProName, professionals }: {
+  slug: string; clientId: string; demoPreview?: boolean; tenantName: string; upcoming: Appt[]; past: Appt[]; lastProId: string | null; lastProName: string | null; professionals: Pro[]
 }) {
   const [upcomingAppointments, setUpcomingAppointments] = useState(upcoming)
   const [step, setStep] = useState<'idle' | 'pro' | 'service' | 'date' | 'confirm'>('idle')
@@ -141,6 +141,7 @@ export function ClientHome({ slug, tenantName, upcoming, past, lastProId, lastPr
         body: JSON.stringify({
           professionalId: selPro,
           serviceId: selService,
+          clientId,
           date: selDate,
           startTime: selTime,
           couponId: appliedCoupon?.id,
@@ -223,7 +224,7 @@ export function ClientHome({ slug, tenantName, upcoming, past, lastProId, lastPr
             <span className="font-display text-lg font-bold">{tenantName}</span>
           </div>
           <div className="flex items-center gap-2">
-            <Link href={`/${slug}/cliente/perfil`}><Button variant="ghost" size="icon"><User className="h-4 w-4" /></Button></Link>
+            {!demoPreview && <Link href={`/${slug}/cliente/perfil`}><Button variant="ghost" size="icon"><User className="h-4 w-4" /></Button></Link>}
             <Button variant="ghost" size="sm" onClick={handleSignOut} disabled={signingOut} aria-label="Sair">
               <LogOut className="h-4 w-4" />
             </Button>

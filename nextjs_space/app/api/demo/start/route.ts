@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { NextResponse } from 'next/server'
 import bcrypt from 'bcryptjs'
-import { prisma } from '@/lib/db'
+import { getDbForSlug } from '@/lib/db'
 import { seedDemoTenant } from '@/lib/demo-seed'
 
 export const dynamic = 'force-dynamic'
@@ -12,6 +12,7 @@ export async function POST() {
     const slug = `demo-${randomUUID().replace(/-/g, '')}`
     const password = `${randomUUID()}${randomUUID()}`
     const passwordHash = await bcrypt.hash(password, 12)
+    const prisma = getDbForSlug(slug)
 
     const { adminEmail } = await prisma.$transaction(
       async (tx) => {
@@ -37,7 +38,12 @@ export async function POST() {
   } catch (error) {
     console.error('Demo environment creation failed:', error)
     return NextResponse.json(
-      { error: 'Não foi possível iniciar a demonstração. Tente novamente.' },
+      {
+        error: 'Não foi possível criar o ambiente de demonstração.',
+        details: error instanceof Error
+          ? error.message.replace(/postgres(?:ql)?:\/\/[^\s"'`]+/gi, '[database URL]').slice(0, 500)
+          : 'Erro inesperado ao criar o ambiente demo.',
+      },
       { status: 500 },
     )
   }

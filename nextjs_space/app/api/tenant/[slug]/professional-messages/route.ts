@@ -1,7 +1,7 @@
 export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
-import { prisma } from '@/lib/db'
+import { getDbForSlug } from '@/lib/db'
 import { resolveProfessionalMessageAccess } from '@/lib/professional-message-access'
 
 const messageInclude = {
@@ -13,6 +13,7 @@ export async function GET(
   { params }: { params: Promise<{ slug: string }> },
 ) {
   const { slug } = await params
+  const prisma = getDbForSlug(slug)
   const access = await resolveProfessionalMessageAccess(slug)
   if (!access.ok) {
     return NextResponse.json({ error: access.error }, { status: access.status })
@@ -54,6 +55,7 @@ export async function POST(
   { params }: { params: Promise<{ slug: string }> },
 ) {
   const { slug } = await params
+  const prisma = getDbForSlug(slug)
   const access = await resolveProfessionalMessageAccess(slug)
   if (!access.ok) {
     return NextResponse.json({ error: access.error }, { status: access.status })

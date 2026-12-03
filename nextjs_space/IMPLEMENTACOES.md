@@ -135,6 +135,8 @@ Este documento reúne todas as funcionalidades, ajustes de arquitetura, rotas de
 
 ## 9. Ambiente de Demonstração
 
-- O botão **Ver Demo** cria um tenant novo e isolado pelo `tenantId` a cada acesso, popula os dados em uma única transação e autentica o visitante como admin do salão de demonstração.
+- O botão **Ver Demo** cria um tenant novo no schema PostgreSQL `demo`, popula os dados em uma transação e autentica o visitante como administrador.
 - O seed inclui duas profissionais, horários de segunda a sábado, quatro serviços, três clientes, quatro agendamentos nas datas de hoje e amanhã pelo calendário de `America/Sao_Paulo`, um prontuário, um cupom e dois modelos de mensagens.
-- Slugs e e-mails levam um sufixo aleatório por tenant para evitar colisões entre sessões. O projeto usa o schema Prisma compartilhado e o isolamento multi-tenant existente, não um schema PostgreSQL separado chamado `demo`.
+- O `getDbForSlug` direciona slugs `demo-*` para uma instância Prisma separada com `schema=demo`; autenticação por credenciais procura os usuários de demonstração no mesmo schema. As rotas de admin, profissional, cliente e suas APIs mantêm o mesmo roteamento.
+- `DEMO_DATABASE_URL` pode apontar para a conexão da demo; se omitida, o cliente deriva a URL de `DATABASE_URL` e força `schema=demo`. URLs Supabase Transaction Pooler recebem `pgbouncer=true` e `connection_limit=1`.
+- O schema deve ser criado previamente com `prisma/create_demo_schema.sql`. Slugs e e-mails levam um sufixo aleatório por tenant para evitar colisões entre sessões simultâneas.

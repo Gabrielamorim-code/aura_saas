@@ -1,6 +1,6 @@
 import { auth } from '@/auth'
 import { redirect } from 'next/navigation'
-import { prisma } from '@/lib/db'
+import { getDbForSlug } from '@/lib/db'
 import { getRoleHome } from '@/lib/auth-redirect'
 import { MessagesClient } from './messages-client'
 
@@ -26,6 +26,7 @@ export default async function ProfessionalMessagesPage({
   if (role !== 'SUPER_ADMIN' && user.tenantSlug !== slug) redirect(roleHome)
   if (role === 'PROFESSIONAL') redirect(`/${slug}/pro?tab=messages`)
 
+  const prisma = getDbForSlug(slug)
   const tenant = await prisma.tenant.findUnique({
     where: { slug },
     select: { id: true },
