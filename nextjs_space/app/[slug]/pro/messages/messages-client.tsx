@@ -2,8 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useRouter } from 'next/navigation'
-import Link from 'next/link'
-import { ArrowLeft, Copy, MessageSquare, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Copy, MessageSquare, Pencil, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -58,12 +57,14 @@ export function MessagesClient({
   professionalId,
   professionals,
   initialMessages,
+  embedded = false,
 }: {
   slug: string
   role: string
   professionalId: string | null
   professionals: ProfessionalOption[]
   initialMessages: ProfessionalMessage[]
+  embedded?: boolean
 }) {
   const router = useRouter()
   const [messages, setMessages] = useState(initialMessages)
@@ -196,42 +197,36 @@ export function MessagesClient({
   const panelContent = (
     <div className="space-y-6">
       <div className="mx-auto max-w-3xl space-y-6">
-        <Button asChild variant="ghost" size="sm" className="gap-1">
-          <Link href={`/${slug}/pro`}>
-            <ArrowLeft className="h-4 w-4" />
-            Voltar
-          </Link>
-        </Button>
         <PageHeader
           title="Mensagens personalizadas"
           description="Crie textos reutilizáveis para a comunicação com seus clientes."
           actions={
-            <Button onClick={openCreateDialog} className="gap-2" disabled={!professionals.length}>
+            <Button size="sm" onClick={openCreateDialog} className="gap-1" disabled={!professionals.length}>
               <Plus className="h-4 w-4" /> Nova mensagem
             </Button>
           }
         />
 
         {messages.length ? (
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid gap-4 sm:grid-cols-2">
             {messages.map((message) => (
-              <Card key={message.id}>
-                <CardHeader className="pb-3">
-                  <CardTitle className="flex items-start justify-between gap-3 text-lg">
-                    <span className="flex items-center gap-2">
+              <Card key={message.id} className="flex h-full flex-col">
+                <CardHeader className="p-4 pb-2">
+                  <div className="flex min-w-0 items-start justify-between gap-3">
+                    <CardTitle className="flex min-w-0 items-center gap-2 text-base leading-snug">
                       <MessageSquare className="h-4 w-4 shrink-0 text-primary" />
-                      {message.name}
-                    </span>
-                    <span className="text-xs font-normal text-muted-foreground">
+                      <span className="min-w-0 break-words">{message.name}</span>
+                    </CardTitle>
+                    <span className="shrink-0 text-xs font-normal text-muted-foreground">
                       {message.professionalName}
                     </span>
-                  </CardTitle>
+                  </div>
                 </CardHeader>
-                <CardContent className="space-y-4">
-                  <p className="line-clamp-4 min-h-20 whitespace-pre-wrap break-words text-sm text-muted-foreground">
+                <CardContent className="flex flex-1 flex-col gap-4 p-4 pt-2">
+                  <p className="line-clamp-4 min-h-20 whitespace-pre-line break-words text-sm text-muted-foreground">
                     {message.content}
                   </p>
-                  <div className="flex flex-wrap justify-end gap-2 border-t pt-3">
+                  <div className="mt-auto flex flex-wrap justify-end gap-2 border-t pt-3">
                     <Button variant="outline" size="sm" onClick={() => copyMessage(message)}>
                       <Copy className="mr-2 h-4 w-4" /> Copiar texto
                     </Button>
@@ -366,6 +361,8 @@ export function MessagesClient({
       </AlertDialog>
     </div>
   )
+
+  if (embedded) return panelContent
 
   return role === 'PROFESSIONAL'
     ? <ProfessionalPanelShell slug={slug} activeSection="messages">{panelContent}</ProfessionalPanelShell>
