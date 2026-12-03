@@ -1,6 +1,6 @@
 import { auth } from '@/auth'
 import { redirect } from 'next/navigation'
-import { prisma } from '@/lib/db'
+import { getDbForSlug } from '@/lib/db'
 import { getRoleHome } from '@/lib/auth-redirect'
 import { RecordsView } from './records-view'
 
@@ -11,6 +11,7 @@ export default async function RecordsPage({ params }: { params: Promise<{ slug: 
   const user = session.user as { role?: string; tenantSlug?: string | null; professionalId?: string | null }
   const roleHome = getRoleHome(user.role, user.tenantSlug) ?? '/login'
   if (!['PROFESSIONAL', 'ADMIN'].includes(user.role ?? '') || user.tenantSlug !== slug) redirect(roleHome)
+  const prisma = getDbForSlug(slug)
   const tenant = await prisma.tenant.findUnique({ where: { slug }, select: { id: true } })
   if (!tenant) redirect('/login')
   const proId = user.role === 'PROFESSIONAL'

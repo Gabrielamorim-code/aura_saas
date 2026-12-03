@@ -1,6 +1,6 @@
 export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
-import { prisma } from '@/lib/db'
+import { getDbForSlug } from '@/lib/db'
 import { getSaoPauloDateTime } from '@/lib/sao-paulo-time'
 
 function timeToMinutes(timeStr: string): number {
@@ -16,6 +16,7 @@ function minutesToTime(mins: number): string {
 
 export async function GET(request: Request, { params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params
+  const prisma = getDbForSlug(slug)
   const tenant = await prisma.tenant.findUnique({ where: { slug } })
   if (!tenant) return NextResponse.json({ error: 'Salão não encontrado' }, { status: 404 })
 

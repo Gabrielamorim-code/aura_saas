@@ -1,12 +1,13 @@
 export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { auth } from '@/auth'
-import { prisma } from '@/lib/db'
+import { getDbForSlug } from '@/lib/db'
 
 export async function GET(request: Request, { params }: { params: Promise<{ slug: string }> }) {
   const session = await auth()
   if (!session?.user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 })
   const { slug } = await params
+  const prisma = getDbForSlug(slug)
   const tenant = await prisma.tenant.findUnique({ where: { slug } })
   if (!tenant) return NextResponse.json([])
   const user = session.user as { id: string; role?: string; tenantSlug?: string; tenantId?: string; professionalId?: string }
@@ -75,6 +76,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
   const session = await auth()
   if (!session?.user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 })
   const { slug } = await params
+  const prisma = getDbForSlug(slug)
   const tenant = await prisma.tenant.findUnique({ where: { slug } })
   if (!tenant) return NextResponse.json({ error: 'Não encontrado' }, { status: 404 })
   try {

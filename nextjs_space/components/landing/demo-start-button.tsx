@@ -16,9 +16,10 @@ export function DemoStartButton() {
         method: 'POST',
         cache: 'no-store',
       })
-      const data = await response.json()
+      const data = await response.json().catch(() => null)
       if (!response.ok) {
-        throw new Error(data?.error ?? 'Não foi possível iniciar a demonstração.')
+        const reason = [data?.error, data?.details].filter(Boolean).join(': ')
+        throw new Error(reason || 'Não foi possível iniciar a demonstração.')
       }
       if (!data?.email || !data?.password || !data?.tenantSlug || !data?.redirectUrl) {
         throw new Error('A resposta do servidor não contém os dados necessários para iniciar a demonstração.')
@@ -45,6 +46,7 @@ export function DemoStartButton() {
 
       window.location.replace(data.redirectUrl)
     } catch (error) {
+      console.error('Demo startup failed:', error)
       toast.error(error instanceof Error ? error.message : 'Erro ao iniciar a demonstração.')
       setLoading(false)
     }
@@ -59,7 +61,7 @@ export function DemoStartButton() {
       onClick={startDemo}
       loading={loading}
     >
-      {loading ? 'Preparando demonstração...' : 'Ver Demo'}
+      {loading ? 'Preparando ambiente demo...' : 'Ver Demo'}
     </Button>
   )
 }

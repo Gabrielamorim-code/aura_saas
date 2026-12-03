@@ -1,6 +1,6 @@
 import { auth } from '@/auth'
 import { redirect } from 'next/navigation'
-import { prisma } from '@/lib/db'
+import { getDbForSlug } from '@/lib/db'
 import { getRoleHome } from '@/lib/auth-redirect'
 import { TenantAdminDashboard } from './dashboard'
 
@@ -13,6 +13,7 @@ export default async function TenantAdminPage({ params }: { params: Promise<{ sl
   const roleHome = getRoleHome(role, user.tenantSlug) ?? '/login'
   if (role !== 'ADMIN' && role !== 'SUPER_ADMIN') redirect(roleHome)
   if (role === 'ADMIN' && user.tenantSlug !== slug) redirect(roleHome)
+  const prisma = getDbForSlug(slug)
 
   const tenant = await prisma.tenant.findUnique({
     where: { slug },

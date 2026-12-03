@@ -1,7 +1,7 @@
 export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
-import { prisma } from '@/lib/db'
+import { getDbForSlug } from '@/lib/db'
 import { resolveProfessionalMessageAccess } from '@/lib/professional-message-access'
 
 const messageInclude = {
@@ -9,10 +9,12 @@ const messageInclude = {
 }
 
 async function findOwnedMessage(
+  slug: string,
   id: string,
   tenantId: string,
   professionalId: string | null,
 ) {
+  const prisma = getDbForSlug(slug)
   return prisma.professionalMessageTemplate.findFirst({
     where: {
       id,
@@ -28,12 +30,13 @@ async function updateMessage(
   partial: boolean,
 ) {
   const { slug, id } = await context.params
+  const prisma = getDbForSlug(slug)
   const access = await resolveProfessionalMessageAccess(slug)
   if (!access.ok) {
     return NextResponse.json({ error: access.error }, { status: access.status })
   }
 
-  const existing = await findOwnedMessage(id, access.tenantId, access.professionalId)
+  const existing = await findOwnedMessage(slug, id, access.tenantId, access.professionalId)
   if (!existing) {
     return NextResponse.json({ error: 'Mensagem não encontrada neste salão.' }, { status: 404 })
   }
@@ -115,12 +118,13 @@ export async function DELETE(
   { params }: { params: Promise<{ slug: string; id: string }> },
 ) {
   const { slug, id } = await params
+  const prisma = getDbForSlug(slug)
   const access = await resolveProfessionalMessageAccess(slug)
   if (!access.ok) {
     return NextResponse.json({ error: access.error }, { status: access.status })
   }
 
-  const message = await findOwnedMessage(id, access.tenantId, access.professionalId)
+  const message = await findOwnedMessage(slug, id, access.tenantId, access.professionalId)
   if (!message) {
     return NextResponse.json({ error: 'Mensagem não encontrada neste salão.' }, { status: 404 })
   }

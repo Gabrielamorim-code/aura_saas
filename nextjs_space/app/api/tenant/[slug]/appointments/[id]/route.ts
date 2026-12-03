@@ -1,12 +1,13 @@
 export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { auth } from '@/auth'
-import { prisma } from '@/lib/db'
+import { getDbForSlug } from '@/lib/db'
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ slug: string; id: string }> }) {
   const session = await auth()
   if (!session?.user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 })
   const { slug, id } = await params
+  const prisma = getDbForSlug(slug)
   try {
     const data = await request.json()
     const appointment = await prisma.appointment.findFirst({

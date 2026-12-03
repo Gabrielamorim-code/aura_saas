@@ -2,9 +2,10 @@ export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
 import { auth } from '@/auth'
-import { prisma } from '@/lib/db'
+import { getDbForSlug } from '@/lib/db'
 
 async function getOwnedCoupon(slug: string, id: string, session: NonNullable<Awaited<ReturnType<typeof auth>>>) {
+  const prisma = getDbForSlug(slug)
   const tenant = await prisma.tenant.findUnique({ where: { slug } })
   if (!tenant) return null
   const user = session.user as { role?: string; professionalId?: string; tenantSlug?: string }
@@ -24,6 +25,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ sl
   const session = await auth()
   if (!session?.user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 })
   const { slug, id } = await params
+  const prisma = getDbForSlug(slug)
   const coupon = await getOwnedCoupon(slug, id, session)
   if (!coupon) return NextResponse.json({ error: 'Cupom não encontrado' }, { status: 404 })
 
@@ -58,6 +60,7 @@ export async function DELETE(_request: Request, { params }: { params: Promise<{ 
   const session = await auth()
   if (!session?.user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 })
   const { slug, id } = await params
+  const prisma = getDbForSlug(slug)
   const coupon = await getOwnedCoupon(slug, id, session)
   if (!coupon) return NextResponse.json({ error: 'Cupom não encontrado' }, { status: 404 })
 

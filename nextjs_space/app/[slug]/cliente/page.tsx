@@ -1,6 +1,6 @@
 import { auth } from '@/auth'
 import { redirect } from 'next/navigation'
-import { prisma } from '@/lib/db'
+import { getDbForSlug, isDemoSlug } from '@/lib/db'
 import { getSaoPauloDateTime } from '@/lib/sao-paulo-time'
 import { getRoleHome } from '@/lib/auth-redirect'
 import { ClientHome } from './client-home'
@@ -11,12 +11,22 @@ export default async function ClientePage({ params }: { params: Promise<{ slug: 
   if (!session?.user) redirect(`/login`)
   const user = session.user as { role?: string; tenantSlug?: string | null }
   const roleHome = getRoleHome(user.role, user.tenantSlug) ?? '/login'
-  if (user.role !== 'CLIENT' || user.tenantSlug !== slug) redirect(roleHome)
+  const demoPreview = user.role === 'ADMIN' && isDemoSlug(slug) && user.tenantSlug === slug
+  if ((user.role !== 'CLIENT' && !demoPreview) || (user.role === 'CLIENT' && user.tenantSlug !== slug)) redirect(roleHome)
+  const prisma = getDbForSlug(slug)
 
   const tenant = await prisma.tenant.findUnique({ where: { slug } })
   if (!tenant) redirect('/login')
 
-  const userId = session.user.id
+  const demoClient = demoPreview
+    ? await prisma.user.findFirst({
+        where: { tenantId: tenant.id, role: 'CLIENT' },
+        orderBy: { createdAt: 'asc' },
+        select: { id: true },
+      })
+    : null
+  const userId = demoPreview ? demoClient?.id : session.user.id
+  if (!userId) redirect(roleHome)
   const todayInSaoPaulo = getSaoPauloDateTime().date
   const todayStart = new Date(`${todayInSaoPaulo}T00:00:00.000Z`)
 
@@ -45,6 +55,8 @@ export default async function ClientePage({ params }: { params: Promise<{ slug: 
 
   return <ClientHome
     slug={slug}
+    clientId={userId}
+    demoPreview={demoPreview}
     tenantName={tenant.name}
     upcoming={upcoming.map((a: any) => ({ id: a.id, proName: a.professional?.user?.name ?? '', serviceName: a.service?.name ?? '', date: a.date.toISOString(), startTime: a.startTime, status: a.status }))}
     past={past.map((a: any) => ({ id: a.id, proName: a.professional?.user?.name ?? '', serviceName: a.service?.name ?? '', date: a.date.toISOString(), startTime: a.startTime }))}

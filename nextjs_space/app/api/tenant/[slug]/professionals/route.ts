@@ -1,13 +1,14 @@
 export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { auth } from '@/auth'
-import { prisma } from '@/lib/db'
+import { getDbForSlug } from '@/lib/db'
 import bcrypt from 'bcryptjs'
 
 export async function POST(request: Request, { params }: { params: Promise<{ slug: string }> }) {
   const session = await auth()
   if (!session?.user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 })
   const { slug } = await params
+  const prisma = getDbForSlug(slug)
   const tenant = await prisma.tenant.findUnique({ where: { slug } })
   if (!tenant) return NextResponse.json({ error: 'Salão não encontrado' }, { status: 404 })
   try {
@@ -24,6 +25,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
 
 export async function GET(request: Request, { params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params
+  const prisma = getDbForSlug(slug)
   const tenant = await prisma.tenant.findUnique({ where: { slug } })
   if (!tenant) return NextResponse.json({ error: 'Não encontrado' }, { status: 404 })
   const pros = await prisma.professional.findMany({

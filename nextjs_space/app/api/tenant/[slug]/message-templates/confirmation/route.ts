@@ -2,7 +2,7 @@ export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
 import { auth } from '@/auth'
-import { prisma } from '@/lib/db'
+import { getDbForSlug } from '@/lib/db'
 import {
   APPOINTMENT_CONFIRMATION_TEMPLATE_TYPE,
   DEFAULT_APPOINTMENT_CONFIRMATION_MESSAGE,
@@ -18,6 +18,7 @@ export async function PUT(
   }
 
   const { slug } = await params
+  const prisma = getDbForSlug(slug)
   const user = session.user as {
     role?: string
     tenantSlug?: string | null

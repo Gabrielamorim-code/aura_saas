@@ -1,12 +1,13 @@
 export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
 import { auth } from '@/auth'
-import { prisma } from '@/lib/db'
+import { getDbForSlug } from '@/lib/db'
 
 export async function GET(request: Request, { params }: { params: Promise<{ slug: string }> }) {
   const session = await auth()
   if (!session?.user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 })
   const { slug } = await params
+  const prisma = getDbForSlug(slug)
   const user = session.user as { role?: string; tenantSlug?: string; professionalId?: string }
   if (
     !['PROFESSIONAL', 'ADMIN', 'SUPER_ADMIN'].includes(user.role ?? '') ||
@@ -38,6 +39,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
   const session = await auth()
   if (!session?.user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 })
   const { slug } = await params
+  const prisma = getDbForSlug(slug)
   const user = session.user as { role?: string; tenantSlug?: string; professionalId?: string }
   if (
     !['PROFESSIONAL', 'ADMIN', 'SUPER_ADMIN'].includes(user.role ?? '') ||
