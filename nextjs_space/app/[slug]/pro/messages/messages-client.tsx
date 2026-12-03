@@ -192,7 +192,7 @@ export function MessagesClient({
     }
   }
 
-  const content = (
+  const panelContent = (
     <div className="space-y-6">
       <div className="mx-auto max-w-5xl space-y-6">
         <PageHeader
@@ -362,6 +362,6 @@ export function MessagesClient({
   )
 
   return role === 'PROFESSIONAL'
-    ? <ProfessionalPanelShell slug={slug} activeSection="messages">{content}</ProfessionalPanelShell>
-    : <TenantAdminSettingsShell slug={slug}>{content}</TenantAdminSettingsShell>
+    ? <ProfessionalPanelShell slug={slug} activeSection="messages">{panelContent}</ProfessionalPanelShell>
+    : <TenantAdminSettingsShell slug={slug}>{panelContent}</TenantAdminSettingsShell>
 }
