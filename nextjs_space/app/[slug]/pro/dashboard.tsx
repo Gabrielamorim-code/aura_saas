@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import { motion } from 'framer-motion'
 import { AppShell } from '@/components/layouts/app-shell'
 import { PageHeader } from '@/components/layouts/page-header'
@@ -13,6 +13,7 @@ import { ThemeToggle } from '@/components/theme-toggle'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Checkbox } from '@/components/ui/checkbox'
 import {
   CalendarDays,
   Users,
@@ -31,6 +32,7 @@ import {
   CheckCircle2,
   Trash2,
   Tag,
+  MessageSquare,
 } from 'lucide-react'
 import { signOut } from 'next-auth/react'
 import { toast } from 'sonner'
@@ -43,6 +45,9 @@ import { AppointmentActions } from '@/components/appointment-actions'
 import { CouponsClient } from './coupons/coupons-client'
 import { InviteLinkDialog } from '@/components/invite-link-dialog'
 import { parseDecimalInput } from '@/lib/number-format'
+import {
+  DEFAULT_APPOINTMENT_CONFIRMATION_MESSAGE,
+} from '@/lib/appointment-confirmation'
 
 interface ApptRow {
   id: string
@@ -125,6 +130,7 @@ export function ProDashboard({
   blocks,
   clients,
   coupons,
+  confirmationMessage,
 }: {
   slug: string
   tenantName: string
@@ -138,10 +144,50 @@ export function ProDashboard({
   blocks: BlockRow[]
   clients: ClientRow[]
   coupons: CouponRow[]
+  confirmationMessage: string | null
 }) {
-  const [activeTab, setActiveTab] = useState<'overview' | 'appts_today' | 'appts_all' | 'clients' | 'services' | 'schedules' | 'blocks' | 'coupons' | 'new_booking'>('overview')
+  const [activeTab, setActiveTab] = useState<'overview' | 'appts_today' | 'appts_all' | 'clients' | 'services' | 'schedules' | 'blocks' | 'coupons' | 'confirmation_message' | 'new_booking'>('overview')
   const router = useRouter()
   const [signingOut, setSigningOut] = useState(false)
+  const [useDefaultConfirmationMessage, setUseDefaultConfirmationMessage] = useState(
+    !confirmationMessage || confirmationMessage === DEFAULT_APPOINTMENT_CONFIRMATION_MESSAGE,
+  )
+  const [confirmationMessageDraft, setConfirmationMessageDraft] = useState(
+    confirmationMessage ?? DEFAULT_APPOINTMENT_CONFIRMATION_MESSAGE,
+  )
+  const [savingConfirmationMessage, setSavingConfirmationMessage] = useState(false)
+
+  useEffect(() => {
+    setUseDefaultConfirmationMessage(
+      !confirmationMessage || confirmationMessage === DEFAULT_APPOINTMENT_CONFIRMATION_MESSAGE,
+    )
+    setConfirmationMessageDraft(confirmationMessage ?? DEFAULT_APPOINTMENT_CONFIRMATION_MESSAGE)
+  }, [confirmationMessage])
+
+  async function saveConfirmationMessage() {
+    setSavingConfirmationMessage(true)
+    try {
+      const response = await fetch(`/api/tenant/${slug}/message-templates/confirmation`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          professionalId: proId,
+          useDefault: useDefaultConfirmationMessage,
+          content: confirmationMessageDraft,
+        }),
+      })
+      const data = await response.json()
+      if (!response.ok) throw new Error(data?.error ?? 'Não foi possível salvar a mensagem')
+      setConfirmationMessageDraft(data.content)
+      setUseDefaultConfirmationMessage(data.useDefault)
+      toast.success('Mensagem de confirmação salva')
+      router.refresh()
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Erro ao salvar a mensagem')
+    } finally {
+      setSavingConfirmationMessage(false)
+    }
+  }
 
   async function handleSignOut() {
     if (signingOut) return
@@ -560,6 +606,13 @@ export function ProDashboard({
           <Tag className="h-4 w-4" /> Cupons ({coupons.length})
         </Button>
         <Button
+          variant={activeTab === 'confirmation_message' ? 'secondary' : 'ghost'}
+          className="w-full justify-start gap-2"
+          onClick={() => setActiveTab('confirmation_message')}
+        >
+          <MessageSquare className="h-4 w-4" /> Mensagem de Confirmação
+        </Button>
+        <Button
           variant={activeTab === 'schedules' ? 'secondary' : 'ghost'}
           className="w-full justify-start gap-2"
           onClick={() => setActiveTab('schedules')}
@@ -694,6 +747,7 @@ export function ProDashboard({
                 <SelectItem value="clients">Clientes</SelectItem>
                 <SelectItem value="services">Procedimentos</SelectItem>
                 <SelectItem value="coupons">Cupons</SelectItem>
+                <SelectItem value="confirmation_message">Mensagem de Confirmação</SelectItem>
                 <SelectItem value="schedules">Horários</SelectItem>
                 <SelectItem value="blocks">Bloqueios ({blocks.length})</SelectItem>
               </SelectContent>
@@ -701,13 +755,14 @@ export function ProDashboard({
           </div>
 
           {/* Desktop (>= 768px): Barra de abas horizontal */}
-          <TabsList className="hidden md:grid grid-cols-4 sm:grid-cols-8 w-full max-w-5xl">
+          <TabsList className="hidden md:grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-9 w-full max-w-5xl">
             <TabsTrigger value="overview">Visão Geral</TabsTrigger>
             <TabsTrigger value="appts_today">Hoje ({todayAppts.length})</TabsTrigger>
             <TabsTrigger value="appts_all">Agendamentos</TabsTrigger>
             <TabsTrigger value="clients">Clientes</TabsTrigger>
             <TabsTrigger value="services">Procedimentos</TabsTrigger>
             <TabsTrigger value="coupons">Cupons</TabsTrigger>
+            <TabsTrigger value="confirmation_message">Mensagem</TabsTrigger>
             <TabsTrigger value="schedules">Horários</TabsTrigger>
             <TabsTrigger value="blocks">Bloqueios ({blocks.length})</TabsTrigger>
           </TabsList>
@@ -835,7 +890,7 @@ export function ProDashboard({
                               </Badge>
                             </td>
                             <td className="min-w-[320px] p-3">
-                              <AppointmentActions slug={slug} professionalId={proId} appointment={a} />
+                              <AppointmentActions slug={slug} professionalId={proId} appointment={a} confirmationMessage={confirmationMessage} />
                             </td>
                           </tr>
                         ))}
@@ -909,7 +964,7 @@ export function ProDashboard({
                               </Badge>
                             </td>
                             <td className="min-w-[320px] p-3">
-                              <AppointmentActions slug={slug} professionalId={proId} appointment={a} />
+                              <AppointmentActions slug={slug} professionalId={proId} appointment={a} confirmationMessage={confirmationMessage} />
                             </td>
                           </tr>
                         ))}
@@ -1145,6 +1200,53 @@ export function ProDashboard({
 
           <TabsContent value="coupons" className="pt-4">
             <CouponsClient slug={slug} proId={proId} coupons={coupons} embedded />
+          </TabsContent>
+
+          <TabsContent value="confirmation_message" className="space-y-4 pt-4">
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <MessageSquare className="h-5 w-5 text-primary" />
+                  Mensagem de confirmação
+                </CardTitle>
+                <CardDescription>
+                  Configure a mensagem enviada pelo WhatsApp para os agendamentos deste profissional.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="flex items-start gap-3">
+                  <Checkbox
+                    id="use-default-confirmation-message"
+                    checked={useDefaultConfirmationMessage}
+                    onCheckedChange={(checked) => setUseDefaultConfirmationMessage(checked === true)}
+                  />
+                  <div className="space-y-1">
+                    <Label htmlFor="use-default-confirmation-message">Usar mensagem padrão</Label>
+                    <p className="text-sm text-muted-foreground">
+                      Marcada, mantém a mensagem atual e bloqueia a edição. Desmarque para personalizar.
+                    </p>
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="confirmation-message">Texto enviado ao cliente</Label>
+                  <textarea
+                    id="confirmation-message"
+                    className="min-h-32 w-full rounded-md border bg-background px-3 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-60"
+                    value={useDefaultConfirmationMessage ? DEFAULT_APPOINTMENT_CONFIRMATION_MESSAGE : confirmationMessageDraft}
+                    onChange={(event) => setConfirmationMessageDraft(event.target.value)}
+                    disabled={useDefaultConfirmationMessage}
+                    maxLength={2000}
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Você pode usar: {'{{cliente}}'}, {'{{procedimento}}'}, {'{{data}}'}, {'{{hora}}'} e {'{{link}}'}.
+                    O link de confirmação é incluído automaticamente se você não inserir {'{{link}}'}.
+                  </p>
+                </div>
+                <Button onClick={saveConfirmationMessage} disabled={savingConfirmationMessage}>
+                  {savingConfirmationMessage ? 'Salvando...' : 'Salvar mensagem'}
+                </Button>
+              </CardContent>
+            </Card>
           </TabsContent>
 
           {/* ABA 6: HORÁRIOS DE ATENDIMENTO */}
