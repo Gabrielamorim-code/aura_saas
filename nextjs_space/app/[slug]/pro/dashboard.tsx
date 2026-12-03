@@ -145,6 +145,14 @@ export function ProDashboard({
   const router = useRouter()
   const [signingOut, setSigningOut] = useState(false)
 
+  function navigateDashboardTab(value: string) {
+    if (value === 'messages') {
+      router.push(`/${slug}/pro/messages`)
+      return
+    }
+    setActiveTab(value as typeof activeTab)
+  }
+
   async function handleSignOut() {
     if (signingOut) return
     setSigningOut(true)
@@ -684,10 +692,10 @@ export function ProDashboard({
         </div>
 
         {/* NAVEGAÇÃO POR ABAS */}
-        <Tabs value={activeTab} onValueChange={(v: any) => setActiveTab(v)}>
+        <Tabs value={activeTab} onValueChange={navigateDashboardTab}>
           {/* Mobile (< 768px): Lista suspensa */}
           <div className="md:hidden w-full">
-            <Select value={activeTab} onValueChange={(v: any) => setActiveTab(v)}>
+            <Select value={activeTab} onValueChange={navigateDashboardTab}>
               <SelectTrigger className="w-full h-11 px-3 bg-card text-foreground border-border focus:border-primary focus:ring-1 focus:ring-primary data-[state=open]:border-primary">
                 <div className="flex items-center gap-2 truncate">
                   <span className="text-xs text-muted-foreground font-medium">Aba:</span>
@@ -701,6 +709,7 @@ export function ProDashboard({
                 <SelectItem value="clients">Clientes</SelectItem>
                 <SelectItem value="services">Procedimentos</SelectItem>
                 <SelectItem value="coupons">Cupons</SelectItem>
+                <SelectItem value="messages">Mensagens</SelectItem>
                 <SelectItem value="schedules">Horários</SelectItem>
                 <SelectItem value="blocks">Bloqueios ({blocks.length})</SelectItem>
               </SelectContent>
@@ -708,13 +717,16 @@ export function ProDashboard({
           </div>
 
           {/* Desktop (>= 768px): Barra de abas horizontal */}
-          <TabsList className="hidden md:grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-8 w-full max-w-5xl">
+          <TabsList className="hidden md:grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-9 w-full max-w-5xl">
             <TabsTrigger value="overview">Visão Geral</TabsTrigger>
             <TabsTrigger value="appts_today">Hoje ({todayAppts.length})</TabsTrigger>
             <TabsTrigger value="appts_all">Agendamentos</TabsTrigger>
             <TabsTrigger value="clients">Clientes</TabsTrigger>
             <TabsTrigger value="services">Procedimentos</TabsTrigger>
             <TabsTrigger value="coupons">Cupons</TabsTrigger>
+            <TabsTrigger value="messages" asChild>
+              <Link href={`/${slug}/pro/messages`}>Mensagens</Link>
+            </TabsTrigger>
             <TabsTrigger value="schedules">Horários</TabsTrigger>
             <TabsTrigger value="blocks">Bloqueios ({blocks.length})</TabsTrigger>
           </TabsList>
