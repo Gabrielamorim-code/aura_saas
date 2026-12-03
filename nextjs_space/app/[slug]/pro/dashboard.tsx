@@ -922,7 +922,7 @@ export function ProDashboard({
                               </Badge>
                             </td>
                             <td className="min-w-[320px] p-3">
-                              <AppointmentActions slug={slug} professionalId={proId} appointment={a} confirmationMessage={confirmationMessage} />
+                              <AppointmentActions slug={slug} professionalId={proId} professionalName={proName} appointment={a} confirmationMessage={confirmationMessage} />
                             </td>
                           </tr>
                         ))}
@@ -996,7 +996,7 @@ export function ProDashboard({
                               </Badge>
                             </td>
                             <td className="min-w-[320px] p-3">
-                              <AppointmentActions slug={slug} professionalId={proId} appointment={a} confirmationMessage={confirmationMessage} />
+                              <AppointmentActions slug={slug} professionalId={proId} professionalName={proName} appointment={a} confirmationMessage={confirmationMessage} />
                             </td>
                           </tr>
                         ))}

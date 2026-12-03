@@ -28,6 +28,12 @@ export default async function AgendaPage({ params }: { params: Promise<{ slug: s
     )
   }
 
+  const professional = await prisma.professional.findFirst({
+    where: { id: proId, tenantId: tenant.id },
+    select: { user: { select: { name: true } } },
+  })
+  if (!professional) redirect(roleHome)
+
   const now = new Date()
   const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 7)
   const end = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 30)
@@ -70,6 +76,7 @@ export default async function AgendaPage({ params }: { params: Promise<{ slug: s
       notes: a.notes,
     }))}
     professionalId={proId}
+    professionalName={professional.user.name}
     confirmationMessage={confirmationTemplate?.content ?? null}
     schedules={schedules.map((s: any) => ({ id: s.id, dayOfWeek: s.dayOfWeek, startTime: s.startTime, endTime: s.endTime }))}
   />
