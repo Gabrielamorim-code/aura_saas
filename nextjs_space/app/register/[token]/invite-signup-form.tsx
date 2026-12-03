@@ -7,7 +7,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
-import { Sparkles, Mail, Lock, User, Phone, CalendarDays } from 'lucide-react'
+import { BrandLogo } from '@/components/brand-logo'
+import { Mail, Lock, User, Phone, CalendarDays } from 'lucide-react'
 import { toast } from 'sonner'
 import { motion } from 'framer-motion'
 
@@ -50,7 +51,7 @@ export function InviteSignupForm({ tenantName, inviteToken, couponCode, couponDe
     <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-background via-background to-primary/5 p-4">
       <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="w-full max-w-md">
         <div className="mb-8 text-center">
-          <Sparkles className="mx-auto mb-2 h-8 w-8 text-primary" />
+          <BrandLogo size="lg" className="mx-auto mb-2" />
           <h1 className="font-display text-2xl font-bold">Convite de {tenantName}</h1>
           <p className="text-sm text-muted-foreground">Crie sua conta para agendar seus horários</p>
         </div>

@@ -6,7 +6,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
-import { Sparkles, Mail, Lock, Eye, EyeOff } from 'lucide-react'
+import { BrandLogo } from '@/components/brand-logo'
+import { Mail, Lock, Eye, EyeOff } from 'lucide-react'
 import Link from 'next/link'
 import { toast } from 'sonner'
 import { motion } from 'framer-motion'
@@ -57,10 +58,7 @@ export function LoginForm() {
         className="w-full max-w-md"
       >
         <div className="mb-8 text-center">
-          <div className="mb-3 inline-flex items-center gap-2">
-            <Sparkles className="h-8 w-8 text-primary" />
-            <span className="font-display text-3xl font-bold tracking-tight">Aura</span>
-          </div>
+          <BrandLogo size="lg" className="mx-auto mb-3" />
           <p className="text-sm text-muted-foreground">Acesse sua conta para continuar</p>
         </div>
         <Card>

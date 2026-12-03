@@ -6,11 +6,12 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { PageHeader } from '@/components/layouts/page-header'
-import { CalendarDays, Sparkles, UserRound } from 'lucide-react'
+import { CalendarDays, UserRound } from 'lucide-react'
 import { toast } from 'sonner'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { AppShell } from '@/components/layouts/app-shell'
+import { BrandLogo } from '@/components/brand-logo'
 
 export function ProfileForm({ slug, name: initN, email, phone: initP, birthday: initB }: { slug: string; name: string; email: string; phone: string; birthday: string }) {
   const [name, setName] = useState(initN)
@@ -34,7 +35,7 @@ export function ProfileForm({ slug, name: initN, email, phone: initP, birthday: 
   const sidebar = (
     <div className="flex h-full flex-col">
       <div data-sidebar-header className="flex items-center gap-2 px-4 py-6">
-        <Sparkles className="h-6 w-6 shrink-0 text-primary" />
+        <BrandLogo size="sm" />
         <span className="truncate font-display text-lg font-bold">Minha Conta</span>
       </div>
       <nav data-sidebar-nav aria-label="Navegação do cliente" className="flex-1 space-y-1 px-3">
