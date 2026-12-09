@@ -1,12 +1,14 @@
 'use client'
 
+import { useState } from 'react'
 import { motion } from 'framer-motion'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { BrandLogo } from '@/components/brand-logo'
 import { Calendar, Users, Scissors, Clock, Shield, Smartphone, Star, ArrowRight, Sparkles } from 'lucide-react'
 import Link from 'next/link'
-import { DemoStartButton } from './demo-start-button'
+import { startDemoSession } from '@/lib/demo-session'
 
 const features = [
   { icon: Calendar, title: 'Agendamento Inteligente', desc: 'Seus clientes agendam online 24/7, com recomendação automática de profissionais.' },
@@ -18,6 +20,20 @@ const features = [
 ]
 
 export function LandingPage() {
+  const [isStartingDemo, setIsStartingDemo] = useState(false)
+
+  const handleStartDemo = async () => {
+    if (isStartingDemo) return
+    try {
+      setIsStartingDemo(true)
+      await startDemoSession()
+    } catch (error) {
+      console.error('Erro ao iniciar demo:', error)
+      toast.error(error instanceof Error ? error.message : 'Não foi possível abrir a demonstração.')
+      setIsStartingDemo(false)
+    }
+  }
+
   return (
     <div className="min-h-screen bg-background">
       {/* Header */}
@@ -66,7 +82,17 @@ export function LandingPage() {
                   Criar Meu Salão <ArrowRight className="h-4 w-4" />
                 </Button>
               </Link>
-              <DemoStartButton />
+              <Button
+                type="button"
+                variant="outline"
+                size="lg"
+                className="px-8"
+                onClick={handleStartDemo}
+                disabled={isStartingDemo}
+                loading={isStartingDemo}
+              >
+                {isStartingDemo ? 'Preparando ambiente demo...' : 'Ver Demo'}
+              </Button>
             </div>
           </motion.div>
         </div>
