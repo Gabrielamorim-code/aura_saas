@@ -42,6 +42,7 @@ import { ScheduleGrid } from '@/components/schedule-grid'
 import { parseDecimalInput } from '@/lib/number-format'
 import { InviteCoupon, InviteLinkDialog } from '@/components/invite-link-dialog'
 import { CouponsClient } from '../pro/coupons/coupons-client'
+import { MessagesClient } from '../pro/messages/messages-client'
 import { TenantBrand } from '@/components/tenant-brand'
 
 interface ProRow {
@@ -116,6 +117,16 @@ interface CouponRow {
   professionalName: string
 }
 
+interface ProfessionalMessageRow {
+  id: string
+  name: string
+  content: string
+  professionalId: string
+  professionalName: string
+  createdAt: string
+  updatedAt: string
+}
+
 export function TenantAdminDashboard({
   slug,
   tenantName,
@@ -133,6 +144,7 @@ export function TenantAdminDashboard({
   coupons,
   couponProfessionals,
   inviteCoupons,
+  messages,
 }: {
   slug: string
   tenantName: string
@@ -150,8 +162,9 @@ export function TenantAdminDashboard({
   coupons: CouponRow[]
   couponProfessionals: { id: string; name: string }[]
   inviteCoupons: InviteCoupon[]
+  messages: ProfessionalMessageRow[]
 }) {
-  const [activeTab, setActiveTab] = useState<'overview' | 'appts_today' | 'appts_week' | 'clients' | 'pros' | 'services' | 'schedules' | 'coupons' | 'new_booking'>('overview')
+  const [activeTab, setActiveTab] = useState<'overview' | 'appts_today' | 'appts_week' | 'clients' | 'pros' | 'services' | 'schedules' | 'coupons' | 'messages' | 'new_booking'>('overview')
   const router = useRouter()
   // Filtros de busca
   const [apptSearch, setApptSearch] = useState('')
@@ -599,11 +612,13 @@ export function TenantAdminDashboard({
         >
           <Tag className="h-4 w-4" /> Cupons ({coupons.length})
         </Button>
-        <Link href={`/${slug}/pro/messages`}>
-          <Button variant="ghost" className="w-full justify-start gap-2">
-            <MessageSquare className="h-4 w-4" /> Mensagens
-          </Button>
-        </Link>
+        <Button
+          variant={activeTab === 'messages' ? 'secondary' : 'ghost'}
+          className="w-full justify-start gap-2"
+          onClick={() => setActiveTab('messages')}
+        >
+          <MessageSquare className="h-4 w-4" /> Mensagens
+        </Button>
         <Link href={`/${slug}/admin/settings`}>
           <Button variant="ghost" className="w-full justify-start gap-2">
             <Settings className="h-4 w-4" /> Dados do Salão
@@ -711,20 +726,22 @@ export function TenantAdminDashboard({
                 <SelectItem value="services">Procedimentos</SelectItem>
                 <SelectItem value="schedules">Horários</SelectItem>
                 <SelectItem value="coupons">Cupons</SelectItem>
+                <SelectItem value="messages">Mensagens</SelectItem>
               </SelectContent>
             </Select>
           </div>
 
           {/* Desktop (>= 768px): Barra de abas horizontal */}
-          <TabsList className="hidden md:grid grid-cols-4 sm:grid-cols-8 w-full max-w-4xl">
-            <TabsTrigger value="overview">Visão Geral</TabsTrigger>
-            <TabsTrigger value="appts_today">Hoje ({todayAppts.length})</TabsTrigger>
-            <TabsTrigger value="appts_week">Agendamentos</TabsTrigger>
-            <TabsTrigger value="clients">Clientes</TabsTrigger>
-            <TabsTrigger value="pros">Profissionais</TabsTrigger>
-            <TabsTrigger value="services">Procedimentos</TabsTrigger>
-            <TabsTrigger value="schedules">Horários</TabsTrigger>
-            <TabsTrigger value="coupons">Cupons</TabsTrigger>
+          <TabsList className="hidden md:flex w-full max-w-full justify-start gap-1 overflow-x-auto">
+            <TabsTrigger className="shrink-0" value="overview">Visão Geral</TabsTrigger>
+            <TabsTrigger className="shrink-0" value="appts_today">Hoje ({todayAppts.length})</TabsTrigger>
+            <TabsTrigger className="shrink-0" value="appts_week">Agendamentos</TabsTrigger>
+            <TabsTrigger className="shrink-0" value="clients">Clientes</TabsTrigger>
+            <TabsTrigger className="shrink-0" value="pros">Profissionais</TabsTrigger>
+            <TabsTrigger className="shrink-0" value="services">Procedimentos</TabsTrigger>
+            <TabsTrigger className="shrink-0" value="schedules">Horários</TabsTrigger>
+            <TabsTrigger className="shrink-0" value="coupons">Cupons</TabsTrigger>
+            <TabsTrigger className="shrink-0" value="messages">Mensagens</TabsTrigger>
           </TabsList>
 
           {/* ABA 1: VISÃO GERAL + GRÁFICO DINÂMICO DE AGENDAMENTOS */}
@@ -1357,6 +1374,17 @@ export function TenantAdminDashboard({
               slug={slug}
               professionals={couponProfessionals}
               coupons={coupons}
+              embedded
+            />
+          </TabsContent>
+
+          <TabsContent value="messages" className="pt-4">
+            <MessagesClient
+              slug={slug}
+              role="ADMIN"
+              professionalId={null}
+              professionals={couponProfessionals}
+              initialMessages={messages}
               embedded
             />
           </TabsContent>
