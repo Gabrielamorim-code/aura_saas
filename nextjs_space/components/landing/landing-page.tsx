@@ -1,14 +1,25 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, type FormEvent } from 'react'
 import { motion } from 'framer-motion'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import { BrandLogo } from '@/components/brand-logo'
 import { Calendar, Users, Scissors, Clock, Shield, Smartphone, Star, ArrowRight, Sparkles } from 'lucide-react'
 import Link from 'next/link'
 import { startDemoSession } from '@/lib/demo-session'
+import { formatCpf, isValidCpf } from '@/lib/cpf'
 
 const features = [
   { icon: Calendar, title: 'Agendamento Inteligente', desc: 'Seus clientes agendam online 24/7, com recomendação automática de profissionais.' },
@@ -21,15 +32,51 @@ const features = [
 
 export function LandingPage() {
   const [isStartingDemo, setIsStartingDemo] = useState(false)
+  const [isDemoModalOpen, setIsDemoModalOpen] = useState(false)
+  const [fullName, setFullName] = useState('')
+  const [cpf, setCpf] = useState('')
+  const [birthDate, setBirthDate] = useState('')
+  const [formError, setFormError] = useState<string | null>(null)
 
-  const handleStartDemo = async () => {
+  const handleOpenDemoModal = () => {
+    setFormError(null)
+    setIsDemoModalOpen(true)
+  }
+
+  const handleStartDemo = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
     if (isStartingDemo) return
+
+    const normalizedName = fullName.trim().replace(/\s+/g, ' ')
+    if (normalizedName.length < 3 || !normalizedName.includes(' ')) {
+      setFormError('Informe seu nome completo.')
+      return
+    }
+
+    if (!isValidCpf(cpf)) {
+      setFormError('Informe um CPF válido.')
+      return
+    }
+
+    if (!birthDate) {
+      setFormError('Informe sua data de nascimento.')
+      return
+    }
+
     try {
+      setFormError(null)
       setIsStartingDemo(true)
-      await startDemoSession()
+      await startDemoSession({
+        fullName: normalizedName,
+        cpf,
+        birthDate,
+      })
     } catch (error) {
       console.error('Erro ao iniciar demo:', error)
-      toast.error(error instanceof Error ? error.message : 'Não foi possível abrir a demonstração.')
+      const message =
+        error instanceof Error ? error.message : 'Não foi possível abrir a demonstração.'
+      setFormError(message)
+      toast.error(message)
       setIsStartingDemo(false)
     }
   }
@@ -87,11 +134,10 @@ export function LandingPage() {
                 variant="outline"
                 size="lg"
                 className="px-8"
-                onClick={handleStartDemo}
+                onClick={handleOpenDemoModal}
                 disabled={isStartingDemo}
-                loading={isStartingDemo}
               >
-                {isStartingDemo ? 'Preparando ambiente demo...' : 'Ver Demo'}
+                Ver Demo
               </Button>
             </div>
           </motion.div>
@@ -166,6 +212,88 @@ export function LandingPage() {
           <span>© 2026 Aura. Todos os direitos reservados.</span>
         </div>
       </footer>
+
+      {/* Modal de Cadastro Rápido para Demo */}
+      <Dialog
+        open={isDemoModalOpen}
+        onOpenChange={(open) => {
+          if (!isStartingDemo) {
+            setIsDemoModalOpen(open)
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="font-display text-xl">Acessar Demonstração Exclusiva</DialogTitle>
+            <DialogDescription>
+              Preencha seus dados abaixo para criar um ambiente de demonstração isolado válido por 24 horas.
+            </DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={handleStartDemo} className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="demo-full-name">Nome completo</Label>
+              <Input
+                id="demo-full-name"
+                type="text"
+                placeholder="Ex.: Maria Oliveira"
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                disabled={isStartingDemo}
+                required
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="demo-cpf">CPF</Label>
+              <Input
+                id="demo-cpf"
+                type="text"
+                inputMode="numeric"
+                placeholder="000.000.000-00"
+                value={cpf}
+                onChange={(e) => setCpf(formatCpf(e.target.value))}
+                maxLength={14}
+                disabled={isStartingDemo}
+                required
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="demo-birth-date">Data de nascimento</Label>
+              <Input
+                id="demo-birth-date"
+                type="date"
+                min="1900-01-01"
+                value={birthDate}
+                onChange={(e) => setBirthDate(e.target.value)}
+                disabled={isStartingDemo}
+                required
+              />
+            </div>
+
+            {formError && (
+              <div className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                {formError}
+              </div>
+            )}
+
+            <DialogFooter className="pt-2">
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => setIsDemoModalOpen(false)}
+                disabled={isStartingDemo}
+              >
+                Cancelar
+              </Button>
+              <Button type="submit" disabled={isStartingDemo} loading={isStartingDemo}>
+                {isStartingDemo ? 'Preparando ambiente demo...' : 'Iniciar Demo'}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
