@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { motion } from 'framer-motion'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -10,7 +10,10 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { PageHeader } from '@/components/layouts/page-header'
 import { CalendarTimePicker } from '@/components/calendar-time-picker'
-import { AllProfessionalsTimePicker } from '@/components/all-professionals-time-picker'
+import {
+  AllProfessionalsTimePicker,
+  type ServiceProfessionalOffer,
+} from '@/components/all-professionals-time-picker'
 import { CalendarDays, LogOut, Scissors, Clock, Star, User } from 'lucide-react'
 import { BrandLogo } from '@/components/brand-logo'
 import { signOut } from 'next-auth/react'
@@ -25,7 +28,17 @@ interface Svc { id: string; name: string; duration: number; price: number }
 interface Pro { id: string; name: string; services: Svc[] }
 interface AppliedCoupon { id: string; code: string; type: 'PERCENT' | 'FIXED'; value: number }
 
-type BookingStep = 'idle' | 'pro' | 'service' | 'date' | 'by-time-date' | 'by-time-service' | 'confirm'
+interface GroupedServiceOption {
+  key: string
+  name: string
+  offers: ServiceProfessionalOffer[]
+  minDuration: number
+  maxDuration: number
+  minPrice: number
+  maxPrice: number
+}
+
+type BookingStep = 'idle' | 'pro' | 'service' | 'date' | 'by-time-service' | 'by-time-date' | 'confirm'
 
 export function ClientHome({ slug, clientId, demoPreview = false, tenantName, upcoming, past, lastProId, lastProName, professionals }: {
   slug: string; clientId: string; demoPreview?: boolean; tenantName: string; upcoming: Appt[]; past: Appt[]; lastProId: string | null; lastProName: string | null; professionals: Pro[]
@@ -38,9 +51,9 @@ export function ClientHome({ slug, clientId, demoPreview = false, tenantName, up
     return remembered?.id ?? professionals.find((professional) => professional.services.length > 0)?.id ?? ''
   })
   const [selService, setSelService] = useState('')
+  const [selectedServiceKey, setSelectedServiceKey] = useState('')
   const [selDate, setSelDate] = useState('')
   const [selTime, setSelTime] = useState('')
-  const [compatibleServiceIds, setCompatibleServiceIds] = useState<string[]>([])
   const [booking, setBooking] = useState(false)
   const [couponCode, setCouponCode] = useState('')
   const [appliedCoupon, setAppliedCoupon] = useState<AppliedCoupon | null>(null)
@@ -51,7 +64,51 @@ export function ClientHome({ slug, clientId, demoPreview = false, tenantName, up
   const [signingOut, setSigningOut] = useState(false)
   const router = useRouter()
 
-  const hasActiveServices = professionals.some((professional) => professional.services.length > 0)
+  const groupedServices = useMemo<GroupedServiceOption[]>(() => {
+    const map = new Map<string, GroupedServiceOption>()
+
+    for (const pro of professionals ?? []) {
+      for (const svc of pro.services ?? []) {
+        const key = svc.name.trim().toLowerCase()
+        const offer: ServiceProfessionalOffer = {
+          proId: pro.id,
+          proName: pro.name,
+          serviceId: svc.id,
+          serviceName: svc.name,
+          duration: svc.duration,
+          price: svc.price,
+        }
+
+        const existing = map.get(key)
+        if (existing) {
+          existing.offers.push(offer)
+          existing.minDuration = Math.min(existing.minDuration, svc.duration)
+          existing.maxDuration = Math.max(existing.maxDuration, svc.duration)
+          existing.minPrice = Math.min(existing.minPrice, svc.price)
+          existing.maxPrice = Math.max(existing.maxPrice, svc.price)
+        } else {
+          map.set(key, {
+            key,
+            name: svc.name.trim(),
+            offers: [offer],
+            minDuration: svc.duration,
+            maxDuration: svc.duration,
+            minPrice: svc.price,
+            maxPrice: svc.price,
+          })
+        }
+      }
+    }
+
+    return Array.from(map.values())
+  }, [professionals])
+
+  const selectedServiceGroup = useMemo(
+    () => groupedServices.find((group) => group.key === selectedServiceKey) ?? null,
+    [groupedServices, selectedServiceKey],
+  )
+
+  const hasActiveServices = groupedServices.length > 0
   const selectedPro = professionals?.find((p: Pro) => p.id === selPro)
   const selectedService = selectedPro?.services?.find((s: Svc) => s.id === selService)
   const discount = selectedService && appliedCoupon
@@ -70,7 +127,7 @@ export function ClientHome({ slug, clientId, demoPreview = false, tenantName, up
 
   useEffect(() => {
     const updateToday = () => setToday(getSaoPauloDateTime().date)
-    const intervalId = window.setInterval(updateTimeSafe(updateToday), 60_000)
+    const intervalId = window.setInterval(updateToday, 60_000)
     return () => window.clearInterval(intervalId)
   }, [])
 
@@ -106,6 +163,7 @@ export function ClientHome({ slug, clientId, demoPreview = false, tenantName, up
     setCouponCode('')
     setCouponError(null)
     setSelService('')
+    setSelectedServiceKey('')
     setSelDate('')
     setSelTime('')
 
@@ -121,13 +179,13 @@ export function ClientHome({ slug, clientId, demoPreview = false, tenantName, up
     setBookingMode('by-time')
     setSelPro('')
     setSelService('')
+    setSelectedServiceKey('')
     setSelDate('')
     setSelTime('')
-    setCompatibleServiceIds([])
     setAppliedCoupon(null)
     setCouponCode('')
     setCouponError(null)
-    setStep('by-time-date')
+    setStep('by-time-service')
   }
 
   async function applyCoupon() {
@@ -286,11 +344,68 @@ export function ClientHome({ slug, clientId, demoPreview = false, tenantName, up
           </motion.div>
         )}
 
-        {/* Fluxo "Escolher horário" — Passo 1: Data e Horário entre todos os profissionais */}
-        {step === 'by-time-date' && (
+        {/* Fluxo "Escolher horário" — Passo 1: Escolher o Serviço */}
+        {step === 'by-time-service' && (
+          <Card>
+            <CardHeader>
+              <CardTitle>Escolha o Serviço</CardTitle>
+              <p className="text-xs text-muted-foreground">
+                Selecione o procedimento para consultarmos os horários livres conforme a duração dele.
+              </p>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {groupedServices.map((group) => {
+                const durationLabel =
+                  group.minDuration === group.maxDuration
+                    ? `${group.minDuration}min`
+                    : `${group.minDuration}–${group.maxDuration}min`
+                const priceLabel =
+                  group.minPrice === group.maxPrice
+                    ? `R$ ${group.minPrice.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                    : `a partir de R$ ${group.minPrice.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+
+                return (
+                  <Button
+                    key={group.key}
+                    variant={selectedServiceKey === group.key ? 'default' : 'outline'}
+                    className="w-full justify-between"
+                    onClick={() => {
+                      setSelectedServiceKey(group.key)
+                      setSelDate('')
+                      setSelTime('')
+                      setSelPro('')
+                      setSelService('')
+                      setAppliedCoupon(null)
+                      setCouponCode('')
+                      setCouponError(null)
+                      setStep('by-time-date')
+                    }}
+                  >
+                    <span className="flex items-center gap-2">
+                      <Scissors className="h-4 w-4" /> {group.name}
+                    </span>
+                    <span className="text-xs">
+                      <Clock className="mr-1 inline h-3 w-3" />
+                      {durationLabel} · {priceLabel}
+                    </span>
+                  </Button>
+                )
+              })}
+              <Button variant="ghost" onClick={() => setStep('idle')}>
+                Cancelar
+              </Button>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Fluxo "Escolher horário" — Passo 2: Data e Horário entre todos os profissionais que realizam o serviço */}
+        {step === 'by-time-date' && selectedServiceGroup && (
           <Card>
             <CardHeader>
               <CardTitle>Escolha a Data e o Horário</CardTitle>
+              <p className="text-xs text-muted-foreground">
+                Serviço selecionado: <strong>{selectedServiceGroup.name}</strong>
+              </p>
             </CardHeader>
             <CardContent className="space-y-5">
               <div className="space-y-2">
@@ -304,7 +419,9 @@ export function ClientHome({ slug, clientId, demoPreview = false, tenantName, up
                     setSelTime('')
                     setSelPro('')
                     setSelService('')
-                    setCompatibleServiceIds([])
+                    setAppliedCoupon(null)
+                    setCouponCode('')
+                    setCouponError(null)
                   }}
                 />
               </div>
@@ -313,78 +430,33 @@ export function ClientHome({ slug, clientId, demoPreview = false, tenantName, up
                 <div className="pt-2">
                   <AllProfessionalsTimePicker
                     slug={slug}
-                    professionals={professionals}
+                    offers={selectedServiceGroup.offers}
                     selectedDate={selDate}
                     selectedTime={selTime}
                     selectedProId={selPro}
-                    onSelectSlot={(time, proId) => {
+                    onSelectSlot={(time, offer) => {
                       setSelTime(time)
-                      setSelPro(proId)
-                      setSelService('')
+                      setSelPro(offer?.proId ?? '')
+                      setSelService(offer?.serviceId ?? '')
                       setAppliedCoupon(null)
                       setCouponCode('')
                       setCouponError(null)
                     }}
-                    onCompatibleServicesChange={setCompatibleServiceIds}
                   />
                 </div>
               )}
 
               <div className="flex gap-2 pt-2">
-                <Button onClick={() => setStep('by-time-service')} disabled={!selDate || !selTime || !selPro}>
+                <Button
+                  onClick={() => setStep('confirm')}
+                  disabled={!selDate || !selTime || !selPro || !selService}
+                >
                   Continuar
                 </Button>
-                <Button variant="ghost" onClick={() => setStep('idle')}>
-                  Cancelar
+                <Button variant="ghost" onClick={() => setStep('by-time-service')}>
+                  Voltar
                 </Button>
               </div>
-            </CardContent>
-          </Card>
-        )}
-
-        {/* Fluxo "Escolher horário" — Passo 2: Serviço disponível para o horário escolhido */}
-        {step === 'by-time-service' && selectedPro && (
-          <Card>
-            <CardHeader>
-              <CardTitle>Escolha o Serviço com {selectedPro.name}</CardTitle>
-              <p className="text-xs text-muted-foreground">
-                Data: <strong>{selDate}</strong> às <strong>{selTime}</strong>
-              </p>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              {(selectedPro.services ?? []).map((s: Svc) => {
-                const isCompatible =
-                  compatibleServiceIds.length === 0 || compatibleServiceIds.includes(s.id)
-                return (
-                  <Button
-                    key={s.id}
-                    variant={selService === s.id ? 'default' : 'outline'}
-                    className="w-full justify-between"
-                    disabled={!isCompatible}
-                    onClick={() => {
-                      setSelService(s.id)
-                      setStep('confirm')
-                    }}
-                  >
-                    <span className="flex items-center gap-2">
-                      <Scissors className="h-4 w-4" /> {s.name}
-                    </span>
-                    <span className="text-xs">
-                      {!isCompatible ? (
-                        'Duração indisponível neste horário'
-                      ) : (
-                        <>
-                          <Clock className="mr-1 inline h-3 w-3" />
-                          {s.duration}min · R$ {s.price.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                        </>
-                      )}
-                    </span>
-                  </Button>
-                )
-              })}
-              <Button variant="ghost" onClick={() => setStep('by-time-date')}>
-                Voltar
-              </Button>
             </CardContent>
           </Card>
         )}
@@ -500,7 +572,7 @@ export function ClientHome({ slug, clientId, demoPreview = false, tenantName, up
               </div>
               <div className="flex gap-2 pt-2">
                 <Button onClick={confirmBooking} loading={booking} className="gap-2"><CalendarDays className="h-4 w-4" /> Confirmar Agendamento</Button>
-                <Button variant="ghost" onClick={() => setStep(bookingMode === 'by-time' ? 'by-time-service' : 'date')}>Voltar</Button>
+                <Button variant="ghost" onClick={() => setStep(bookingMode === 'by-time' ? 'by-time-date' : 'date')}>Voltar</Button>
               </div>
             </CardContent>
           </Card>
@@ -558,8 +630,4 @@ export function ClientHome({ slug, clientId, demoPreview = false, tenantName, up
       </div>
     </div>
   )
-}
-
-function updateTimeSafe(fn: () => void) {
-  return () => fn()
 }
