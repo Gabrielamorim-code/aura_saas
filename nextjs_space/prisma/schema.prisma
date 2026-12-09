@@ -267,3 +267,16 @@ model ProfessionalMessageTemplate {
   @@index([professionalId])
   @@index([tenantId])
 }
+
+model DemoLead {
+  id         String   @id @default(cuid())
+  fullName   String
+  cpf        String   @unique
+  birthDate  DateTime
+  tenantId   String   @unique
+  tenantSlug String
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([tenantSlug])
+}
