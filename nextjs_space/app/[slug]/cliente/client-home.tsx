@@ -10,7 +10,8 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { PageHeader } from '@/components/layouts/page-header'
 import { CalendarTimePicker } from '@/components/calendar-time-picker'
-import { CalendarDays, LogOut, Scissors, Clock, Star, Zap, User } from 'lucide-react'
+import { AllProfessionalsTimePicker } from '@/components/all-professionals-time-picker'
+import { CalendarDays, LogOut, Scissors, Clock, Star, User } from 'lucide-react'
 import { BrandLogo } from '@/components/brand-logo'
 import { signOut } from 'next-auth/react'
 import { toast } from 'sonner'
@@ -24,11 +25,14 @@ interface Svc { id: string; name: string; duration: number; price: number }
 interface Pro { id: string; name: string; services: Svc[] }
 interface AppliedCoupon { id: string; code: string; type: 'PERCENT' | 'FIXED'; value: number }
 
+type BookingStep = 'idle' | 'pro' | 'service' | 'date' | 'by-time-date' | 'by-time-service' | 'confirm'
+
 export function ClientHome({ slug, clientId, demoPreview = false, tenantName, upcoming, past, lastProId, lastProName, professionals }: {
   slug: string; clientId: string; demoPreview?: boolean; tenantName: string; upcoming: Appt[]; past: Appt[]; lastProId: string | null; lastProName: string | null; professionals: Pro[]
 }) {
   const [upcomingAppointments, setUpcomingAppointments] = useState(upcoming)
-  const [step, setStep] = useState<'idle' | 'pro' | 'service' | 'date' | 'confirm'>('idle')
+  const [bookingMode, setBookingMode] = useState<'by-pro' | 'by-time'>('by-pro')
+  const [step, setStep] = useState<BookingStep>('idle')
   const [selPro, setSelPro] = useState<string>(() => {
     const remembered = professionals.find((professional) => professional.id === lastProId && professional.services.length > 0)
     return remembered?.id ?? professionals.find((professional) => professional.services.length > 0)?.id ?? ''
@@ -36,6 +40,7 @@ export function ClientHome({ slug, clientId, demoPreview = false, tenantName, up
   const [selService, setSelService] = useState('')
   const [selDate, setSelDate] = useState('')
   const [selTime, setSelTime] = useState('')
+  const [compatibleServiceIds, setCompatibleServiceIds] = useState<string[]>([])
   const [booking, setBooking] = useState(false)
   const [couponCode, setCouponCode] = useState('')
   const [appliedCoupon, setAppliedCoupon] = useState<AppliedCoupon | null>(null)
@@ -46,6 +51,7 @@ export function ClientHome({ slug, clientId, demoPreview = false, tenantName, up
   const [signingOut, setSigningOut] = useState(false)
   const router = useRouter()
 
+  const hasActiveServices = professionals.some((professional) => professional.services.length > 0)
   const selectedPro = professionals?.find((p: Pro) => p.id === selPro)
   const selectedService = selectedPro?.services?.find((s: Svc) => s.id === selService)
   const discount = selectedService && appliedCoupon
@@ -54,16 +60,17 @@ export function ClientHome({ slug, clientId, demoPreview = false, tenantName, up
   const finalPrice = Math.max(0, (selectedService?.price ?? 0) - discount)
 
   useEffect(() => {
+    if (bookingMode !== 'by-pro') return
     if (!selectedPro || selectedPro.services.length === 0) {
       const firstWithServices = professionals.find((professional) => professional.services.length > 0)
       setSelPro(firstWithServices?.id ?? '')
       setSelService('')
     }
-  }, [professionals, selectedPro])
+  }, [bookingMode, professionals, selectedPro])
 
   useEffect(() => {
     const updateToday = () => setToday(getSaoPauloDateTime().date)
-    const intervalId = window.setInterval(updateToday, 60_000)
+    const intervalId = window.setInterval(updateTimeSafe(updateToday), 60_000)
     return () => window.clearInterval(intervalId)
   }, [])
 
@@ -93,13 +100,34 @@ export function ClientHome({ slug, clientId, demoPreview = false, tenantName, up
     setUpcomingAppointments(upcoming)
   }, [upcoming])
 
-  function startBooking(proId?: string) {
-    if (proId && professionals.some((professional) => professional.id === proId && professional.services.length > 0)) {
+  function startBookingWithPro(proId: string) {
+    setBookingMode('by-pro')
+    setAppliedCoupon(null)
+    setCouponCode('')
+    setCouponError(null)
+    setSelService('')
+    setSelDate('')
+    setSelTime('')
+
+    if (professionals.some((professional) => professional.id === proId && professional.services.length > 0)) {
       setSelPro(proId)
       setStep('service')
     } else {
       setStep('pro')
     }
+  }
+
+  function startBookingByTime() {
+    setBookingMode('by-time')
+    setSelPro('')
+    setSelService('')
+    setSelDate('')
+    setSelTime('')
+    setCompatibleServiceIds([])
+    setAppliedCoupon(null)
+    setCouponCode('')
+    setCouponError(null)
+    setStep('by-time-date')
   }
 
   async function applyCoupon() {
@@ -197,8 +225,7 @@ export function ClientHome({ slug, clientId, demoPreview = false, tenantName, up
   async function confirmAppt(id: string) {
     try {
       const response = await fetch(`/api/tenant/${slug}/appointments/${id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status: 'CONFIRMED' }),
       })
       if (!response.ok) {
@@ -243,20 +270,123 @@ export function ClientHome({ slug, clientId, demoPreview = false, tenantName, up
                 <h3 className="font-display text-xl font-bold">Agendar Horário</h3>
                 <div className="flex flex-wrap gap-3">
                   {lastProId && lastProName && professionals.some((professional) => professional.id === lastProId && professional.services.length > 0) && (
-                    <Button onClick={() => startBooking(lastProId)} className="gap-2">
+                    <Button onClick={() => startBookingWithPro(lastProId)} className="gap-2">
                       <Star className="h-4 w-4" /> Agendar com {lastProName}
                     </Button>
                   )}
-                  <Button variant="outline" onClick={() => startBooking()} className="gap-2" disabled={!professionals.some((professional) => professional.services.length > 0)}>
-                    <Scissors className="h-4 w-4" /> Escolher profissional
+                  <Button variant="outline" onClick={startBookingByTime} className="gap-2" disabled={!hasActiveServices}>
+                    <Clock className="h-4 w-4" /> Escolher horário
                   </Button>
                 </div>
-                {!professionals.some((professional) => professional.services.length > 0) && (
+                {!hasActiveServices && (
                   <p className="text-sm text-muted-foreground">Ainda não há profissionais com serviços ativos para agendar.</p>
                 )}
               </CardContent>
             </Card>
           </motion.div>
+        )}
+
+        {/* Fluxo "Escolher horário" — Passo 1: Data e Horário entre todos os profissionais */}
+        {step === 'by-time-date' && (
+          <Card>
+            <CardHeader>
+              <CardTitle>Escolha a Data e o Horário</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-5">
+              <div className="space-y-2">
+                <Label>1. Selecione a Data do Atendimento</Label>
+                <Input
+                  type="date"
+                  value={selDate}
+                  min={today}
+                  onChange={(e) => {
+                    setSelDate(e.target.value)
+                    setSelTime('')
+                    setSelPro('')
+                    setSelService('')
+                    setCompatibleServiceIds([])
+                  }}
+                />
+              </div>
+
+              {selDate && (
+                <div className="pt-2">
+                  <AllProfessionalsTimePicker
+                    slug={slug}
+                    professionals={professionals}
+                    selectedDate={selDate}
+                    selectedTime={selTime}
+                    selectedProId={selPro}
+                    onSelectSlot={(time, proId) => {
+                      setSelTime(time)
+                      setSelPro(proId)
+                      setSelService('')
+                      setAppliedCoupon(null)
+                      setCouponCode('')
+                      setCouponError(null)
+                    }}
+                    onCompatibleServicesChange={setCompatibleServiceIds}
+                  />
+                </div>
+              )}
+
+              <div className="flex gap-2 pt-2">
+                <Button onClick={() => setStep('by-time-service')} disabled={!selDate || !selTime || !selPro}>
+                  Continuar
+                </Button>
+                <Button variant="ghost" onClick={() => setStep('idle')}>
+                  Cancelar
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Fluxo "Escolher horário" — Passo 2: Serviço disponível para o horário escolhido */}
+        {step === 'by-time-service' && selectedPro && (
+          <Card>
+            <CardHeader>
+              <CardTitle>Escolha o Serviço com {selectedPro.name}</CardTitle>
+              <p className="text-xs text-muted-foreground">
+                Data: <strong>{selDate}</strong> às <strong>{selTime}</strong>
+              </p>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {(selectedPro.services ?? []).map((s: Svc) => {
+                const isCompatible =
+                  compatibleServiceIds.length === 0 || compatibleServiceIds.includes(s.id)
+                return (
+                  <Button
+                    key={s.id}
+                    variant={selService === s.id ? 'default' : 'outline'}
+                    className="w-full justify-between"
+                    disabled={!isCompatible}
+                    onClick={() => {
+                      setSelService(s.id)
+                      setStep('confirm')
+                    }}
+                  >
+                    <span className="flex items-center gap-2">
+                      <Scissors className="h-4 w-4" /> {s.name}
+                    </span>
+                    <span className="text-xs">
+                      {!isCompatible ? (
+                        'Duração indisponível neste horário'
+                      ) : (
+                        <>
+                          <Clock className="mr-1 inline h-3 w-3" />
+                          {s.duration}min · R$ {s.price.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </>
+                      )}
+                    </span>
+                  </Button>
+                )
+              })}
+              <Button variant="ghost" onClick={() => setStep('by-time-date')}>
+                Voltar
+              </Button>
+            </CardContent>
+          </Card>
         )}
 
         {/* Step: Choose pro */}
@@ -298,7 +428,7 @@ export function ClientHome({ slug, clientId, demoPreview = false, tenantName, up
                 </Button>
               ))}
               {!selectedPro.services.length && <Button variant="outline" onClick={() => setStep('pro')}>Escolher outro profissional</Button>}
-              <Button variant="ghost" onClick={() => setStep('pro')}>Voltar</Button>
+              <Button variant="ghost" onClick={() => setStep('idle')}>Voltar</Button>
             </CardContent>
           </Card>
         )}
@@ -370,7 +500,7 @@ export function ClientHome({ slug, clientId, demoPreview = false, tenantName, up
               </div>
               <div className="flex gap-2 pt-2">
                 <Button onClick={confirmBooking} loading={booking} className="gap-2"><CalendarDays className="h-4 w-4" /> Confirmar Agendamento</Button>
-                <Button variant="ghost" onClick={() => setStep('date')}>Voltar</Button>
+                <Button variant="ghost" onClick={() => setStep(bookingMode === 'by-time' ? 'by-time-service' : 'date')}>Voltar</Button>
               </div>
             </CardContent>
           </Card>
@@ -428,4 +558,8 @@ export function ClientHome({ slug, clientId, demoPreview = false, tenantName, up
       </div>
     </div>
   )
+}
+
+function updateTimeSafe(fn: () => void) {
+  return () => fn()
 }
