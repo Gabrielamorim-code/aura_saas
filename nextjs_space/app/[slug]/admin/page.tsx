@@ -42,7 +42,7 @@ export default async function TenantAdminPage({ params }: { params: Promise<{ sl
   const weekStart = new Date(todayStart)
   weekStart.setDate(weekStart.getDate() - weekStart.getDay())
 
-  const [todayApptsCount, weekApptsCount, totalClientsCount, professionals, clients, appointments, coupons] =
+  const [todayApptsCount, weekApptsCount, totalClientsCount, professionals, clients, appointments, coupons, messages] =
     await Promise.all([
       prisma.appointment.count({
         where: { tenantId: tenant.id, date: { gte: todayStart, lt: todayEnd } },
@@ -80,6 +80,11 @@ export default async function TenantAdminPage({ params }: { params: Promise<{ sl
         where: { tenantId: tenant.id },
         orderBy: { createdAt: 'desc' },
         include: { professional: { include: { user: { select: { name: true } } } } },
+      }),
+      prisma.professionalMessageTemplate.findMany({
+        where: { tenantId: tenant.id },
+        include: { professional: { select: { user: { select: { name: true } } } } },
+        orderBy: { updatedAt: 'desc' },
       }),
     ])
 
@@ -169,6 +174,15 @@ export default async function TenantAdminPage({ params }: { params: Promise<{ sl
         type: coupon.type,
         value: coupon.value,
         professionalId: coupon.professionalId,
+      }))}
+      messages={messages.map((message) => ({
+        id: message.id,
+        name: message.name,
+        content: message.content,
+        professionalId: message.professionalId,
+        professionalName: message.professional?.user?.name ?? 'Profissional',
+        createdAt: message.createdAt.toISOString(),
+        updatedAt: message.updatedAt.toISOString(),
       }))}
     />
   )
