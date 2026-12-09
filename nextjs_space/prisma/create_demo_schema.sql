@@ -61,6 +61,10 @@ CREATE TABLE IF NOT EXISTS demo."Tenant" (
   "phone" TEXT,
   "address" TEXT,
   "logo" TEXT,
+  "themeMode" TEXT NOT NULL DEFAULT 'DARK',
+  "brandPrimary" TEXT,
+  "brandSecondary" TEXT,
+  "brandBackground" TEXT,
   "inactivityDays" INTEGER NOT NULL DEFAULT 30,
   "active" BOOLEAN NOT NULL DEFAULT TRUE,
   "expiresAt" TIMESTAMP(3),
@@ -71,7 +75,11 @@ CREATE TABLE IF NOT EXISTS demo."Tenant" (
 );
 
 ALTER TABLE demo."Tenant"
-  ADD COLUMN IF NOT EXISTS "expiresAt" TIMESTAMP(3);
+  ADD COLUMN IF NOT EXISTS "expiresAt" TIMESTAMP(3),
+  ADD COLUMN IF NOT EXISTS "themeMode" TEXT NOT NULL DEFAULT 'DARK',
+  ADD COLUMN IF NOT EXISTS "brandPrimary" TEXT,
+  ADD COLUMN IF NOT EXISTS "brandSecondary" TEXT,
+  ADD COLUMN IF NOT EXISTS "brandBackground" TEXT;
 
 UPDATE demo."Tenant"
 SET "expiresAt" = "createdAt" + INTERVAL '24 hours'

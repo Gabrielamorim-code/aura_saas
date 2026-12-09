@@ -15,7 +15,7 @@ import {
 } from 'lucide-react'
 import { AppShell } from '@/components/layouts/app-shell'
 import { Button } from '@/components/ui/button'
-import { BrandLogo } from '@/components/brand-logo'
+import { TenantBrand } from '@/components/tenant-brand'
 import { cn } from '@/lib/utils'
 
 export type ProfessionalPanelSection =
@@ -80,12 +80,15 @@ export function ProfessionalPanelShell({
   const sidebar = (
     <div className="flex h-full flex-col">
       <div data-sidebar-header className="flex items-center gap-2 px-4 py-6">
-        <BrandLogo size="sm" />
         <div className="min-w-0">
-          <span className="block truncate font-display text-lg font-bold leading-tight">
+          <TenantBrand
+            tenantName={tenantName}
+            className="min-w-0"
+            nameClassName="text-base"
+          />
+          <span className="mt-1 block truncate text-xs text-muted-foreground">
             {professionalName || 'Painel Profissional'}
           </span>
-          <span className="block truncate text-xs text-muted-foreground">{tenantName || 'Aura'}</span>
         </div>
       </div>
       <nav data-sidebar-nav aria-label="Navegação do profissional" className="flex-1 space-y-1 px-3">
@@ -148,8 +151,7 @@ export function TenantAdminSettingsShell({
   const sidebar = (
     <div className="flex h-full flex-col">
       <div data-sidebar-header className="flex items-center gap-2 px-4 py-6">
-        <BrandLogo size="sm" />
-        <span className="truncate font-display text-lg font-bold">Admin do Salão</span>
+        <TenantBrand nameClassName="text-base" />
       </div>
       <nav data-sidebar-nav aria-label="Navegação administrativa" className="flex-1 space-y-1 px-3">
         {links.map(({ href, label, icon: Icon }) => {

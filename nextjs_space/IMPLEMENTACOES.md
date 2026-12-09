@@ -143,3 +143,10 @@ Este documento reúne todas as funcionalidades, ajustes de arquitetura, rotas de
 - O layout dinâmico de `app/[slug]` mostra navegação entre as visões Salão, Profissional e Cliente. Cada demo expira após 24 horas; ambientes expirados exibem uma tela de renovação e convites para essas demos não aceitam novos cadastros.
 - Os helpers `lib/tenant.ts` e `getDbForInviteToken` escolhem o banco pelo slug/token, incluindo leitura de convites demo e login de usuários registrados nesses convites. O campo opcional `Tenant.expiresAt` é incluído no schema Prisma; aplique `prisma/add_tenant_demo_expiration.sql` ao schema padrão e `prisma/create_demo_schema.sql` ao schema demo para atualizar instalações existentes.
 - O schema deve ser criado/atualizado previamente com `prisma/create_demo_schema.sql`. Slugs e e-mails levam um sufixo aleatório por tenant para evitar colisões entre sessões simultâneas.
+
+## 10. Identidade visual por estabelecimento
+
+- O administrador do tenant pode carregar uma logo PNG, JPG, WEBP ou SVG. O processamento ocorre no navegador, converte para PNG transparente com dimensões máximas de 512 × 512 px e extrai uma paleta HSL com contraste WCAG.
+- Os temas Claro, Escuro e Minha logo são aplicados no layout `app/[slug]`; no tema personalizado, primária, secundária, contraste e fundo são configuráveis, e os valores chegam também aos shells client-side por contexto.
+- O componente `TenantBrand` usa a logo e o nome do salão nos cabeçalhos do admin, profissional e cliente, mantendo a marca Aura como fallback.
+- Apenas o administrador associado ao slug pode editar os dados, a logo e o tema. A migração idempotente `prisma/add_tenant_branding.sql` adiciona as colunas aos schemas `public` e `demo`; execute-a no Supabase antes do deploy.

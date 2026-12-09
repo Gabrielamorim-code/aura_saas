@@ -42,7 +42,7 @@ import { ScheduleGrid } from '@/components/schedule-grid'
 import { parseDecimalInput } from '@/lib/number-format'
 import { InviteCoupon, InviteLinkDialog } from '@/components/invite-link-dialog'
 import { CouponsClient } from '../pro/coupons/coupons-client'
-import { BrandLogo } from '@/components/brand-logo'
+import { TenantBrand } from '@/components/tenant-brand'
 
 interface ProRow {
   id: string
@@ -540,8 +540,7 @@ export function TenantAdminDashboard({
   const sidebar = (
     <div className="flex h-full flex-col">
       <div data-sidebar-header className="flex items-center gap-2 px-4 py-6">
-        <BrandLogo size="sm" />
-        <span className="font-display text-lg font-bold truncate">{tenantName}</span>
+        <TenantBrand tenantName={tenantName} nameClassName="text-base" />
       </div>
       <nav data-sidebar-nav className="flex-1 space-y-1 px-3">
         <Button
