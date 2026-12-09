@@ -46,7 +46,7 @@ export function LandingPage() {
             <Link href="/login">
               <Button variant="ghost" size="sm">Entrar</Button>
             </Link>
-            <Link href="/login">
+            <Link href="/signup">
               <Button size="sm">Começar Agora</Button>
             </Link>
           </div>
@@ -77,7 +77,7 @@ export function LandingPage() {
               Salões de beleza, barbearias e muito mais.
             </p>
             <div className="mt-10 flex flex-wrap items-center justify-center gap-4">
-              <Link href="/login">
+              <Link href="/signup">
                 <Button size="lg" className="gap-2 px-8">
                   Criar Meu Salão <ArrowRight className="h-4 w-4" />
                 </Button>
@@ -148,7 +148,7 @@ export function LandingPage() {
             <p className="mx-auto mt-4 max-w-xl text-muted-foreground">
               Comece gratuitamente e veja como a Aura pode simplificar seu dia a dia.
             </p>
-            <Link href="/login" className="mt-8 inline-block">
+            <Link href="/signup" className="mt-8 inline-block">
               <Button size="lg" className="gap-2 px-10">
                 Comece Agora <Sparkles className="h-4 w-4" />
               </Button>
