@@ -2,12 +2,6 @@
 
 import { signIn } from 'next-auth/react'
 
-export interface DemoLeadInput {
-  fullName: string
-  cpf: string
-  birthDate: string
-}
-
 interface DemoStartResponse {
   error?: string
   details?: string
@@ -18,13 +12,9 @@ interface DemoStartResponse {
   redirectUrl?: string
 }
 
-export async function startDemoSession(payload?: DemoLeadInput) {
+export async function startDemoSession() {
   const response = await fetch('/api/demo/start', {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(payload ?? {}),
     cache: 'no-store',
   })
   const data = (await response.json().catch(() => null)) as DemoStartResponse | null
