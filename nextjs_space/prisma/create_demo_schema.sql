@@ -63,11 +63,19 @@ CREATE TABLE IF NOT EXISTS demo."Tenant" (
   "logo" TEXT,
   "inactivityDays" INTEGER NOT NULL DEFAULT 30,
   "active" BOOLEAN NOT NULL DEFAULT TRUE,
+  "expiresAt" TIMESTAMP(3),
   "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
   "updatedAt" TIMESTAMP(3) NOT NULL,
   CONSTRAINT "Tenant_pkey" PRIMARY KEY ("id"),
   CONSTRAINT "Tenant_slug_key" UNIQUE ("slug")
 );
+
+ALTER TABLE demo."Tenant"
+  ADD COLUMN IF NOT EXISTS "expiresAt" TIMESTAMP(3);
+
+UPDATE demo."Tenant"
+SET "expiresAt" = "createdAt" + INTERVAL '24 hours'
+WHERE "slug" LIKE 'demo-%' AND "expiresAt" IS NULL;
 
 CREATE TABLE IF NOT EXISTS demo."User" (
   "id" TEXT NOT NULL,

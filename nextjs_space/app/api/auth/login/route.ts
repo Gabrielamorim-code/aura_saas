@@ -1,6 +1,6 @@
 export const dynamic = 'force-dynamic'
 import { NextResponse } from 'next/server'
-import { prisma } from '@/lib/db'
+import { getDemoPrisma, prisma } from '@/lib/db'
 import bcrypt from 'bcryptjs'
 
 export async function POST(request: Request) {
@@ -9,10 +9,19 @@ export async function POST(request: Request) {
     if (!email || !password) {
       return NextResponse.json({ error: 'Email e senha são obrigatórios' }, { status: 400 })
     }
-    const user = await prisma.user.findUnique({
-      where: { email },
-      include: { tenant: true, professional: true },
-    })
+    const normalizedEmail = String(email).trim().toLowerCase()
+    const user = normalizedEmail.endsWith('@demo.aura')
+      ? await getDemoPrisma().user.findUnique({
+          where: { email: normalizedEmail },
+          include: { tenant: true, professional: true },
+        })
+      : (await prisma.user.findUnique({
+          where: { email: normalizedEmail },
+          include: { tenant: true, professional: true },
+        })) ?? (await getDemoPrisma().user.findUnique({
+          where: { email: normalizedEmail },
+          include: { tenant: true, professional: true },
+        }))
     if (!user) {
       return NextResponse.json({ error: 'Credenciais inválidas' }, { status: 401 })
     }

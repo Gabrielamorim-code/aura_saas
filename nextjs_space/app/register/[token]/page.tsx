@@ -1,4 +1,4 @@
-import { prisma } from '@/lib/db'
+import { getDbForInviteToken } from '@/lib/db'
 import { notFound } from 'next/navigation'
 import { InviteSignupForm } from './invite-signup-form'
 
@@ -11,14 +11,19 @@ export default async function InviteRegisterPage({ params, searchParams }: {
   const { token } = await params
   const { coupon: couponParam } = await searchParams
   const couponCode = Array.isArray(couponParam) ? couponParam[0] : couponParam
-  const invite = await prisma.inviteLink.findUnique({
+  const database = await getDbForInviteToken(token)
+  if (!database) notFound()
+  const invite = await database.inviteLink.findUnique({
     where: { token },
     include: { tenant: true },
   })
   if (!invite || (invite.expiresAt && invite.expiresAt < new Date())) {
     notFound()
   }
-  const foundCoupon = couponCode ? await prisma.coupon.findFirst({
+  if (invite.tenant.slug.startsWith('demo-') && invite.tenant.expiresAt && invite.tenant.expiresAt <= new Date()) {
+    notFound()
+  }
+  const foundCoupon = couponCode ? await database.coupon.findFirst({
     where: {
       tenantId: invite.tenantId,
       code: couponCode.toUpperCase(),

@@ -56,3 +56,18 @@ export async function getDbForAppointmentId(appointmentId: string) {
   })
   return appointment ? prisma : getDemoPrisma()
 }
+
+export async function getDbForInviteToken(token: string) {
+  const publicInvite = await prisma.inviteLink.findUnique({
+    where: { token },
+    include: { tenant: { select: { slug: true } } },
+  })
+  if (publicInvite && !isDemoSlug(publicInvite.tenant.slug)) return prisma
+
+  const demoPrisma = getDemoPrisma()
+  const demoInvite = await demoPrisma.inviteLink.findUnique({
+    where: { token },
+    select: { id: true },
+  })
+  return demoInvite ? demoPrisma : null
+}

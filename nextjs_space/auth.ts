@@ -20,12 +20,20 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       },
       async authorize(credentials) {
         if (!credentials?.email || !credentials?.password) return null
-        const email = credentials.email as string
-        const db = email.toLowerCase().endsWith('@demo.aura') ? getDemoPrisma() : prisma
-        const user = await db.user.findUnique({
-          where: { email },
-          include: { tenant: true, professional: true },
-        })
+        const email = (credentials.email as string).trim().toLowerCase()
+        const demoEmail = email.endsWith('@demo.aura')
+        const user = demoEmail
+          ? await getDemoPrisma().user.findUnique({
+              where: { email },
+              include: { tenant: true, professional: true },
+            })
+          : (await prisma.user.findUnique({
+              where: { email },
+              include: { tenant: true, professional: true },
+            })) ?? (await getDemoPrisma().user.findUnique({
+              where: { email },
+              include: { tenant: true, professional: true },
+            }))
         if (!user) return null
         const valid = await bcrypt.compare(credentials.password as string, user.passwordHash)
         if (!valid) return null

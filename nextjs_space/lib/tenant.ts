@@ -1,12 +1,14 @@
-import { prisma } from '@/lib/db'
+import { getDbForSlug } from '@/lib/db'
 
 export async function getTenantBySlug(slug: string) {
+  const prisma = getDbForSlug(slug)
   return prisma.tenant.findUnique({
     where: { slug },
   })
 }
 
 export async function getTenantWithProfessionals(slug: string) {
+  const prisma = getDbForSlug(slug)
   return prisma.tenant.findUnique({
     where: { slug },
     include: {

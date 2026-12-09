@@ -22,6 +22,7 @@ export async function POST() {
             name: 'Studio Aura Beleza & Estética (Demo)',
             phone: '(11) 90000-0000',
             address: 'Rua Exemplo, 250 - Vila Madalena, São Paulo - SP',
+            expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
           },
         })
         return seedDemoTenant(tx, tenant, passwordHash)
@@ -32,6 +33,7 @@ export async function POST() {
     return NextResponse.json({
       email: adminEmail,
       password,
+      slug,
       tenantSlug: slug,
       redirectUrl: `/${slug}/admin`,
     })
