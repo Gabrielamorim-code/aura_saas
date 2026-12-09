@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { signOut } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
+import { TenantBrand } from '@/components/tenant-brand'
 
 export function AppShell({
   sidebar,
@@ -93,6 +94,10 @@ export function AppShell({
           >
             <PanelLeft className="h-5 w-5" />
           </Button>
+          <TenantBrand
+            className="min-w-0 flex-1"
+            nameClassName="hidden text-base sm:block"
+          />
           {header && <div className="min-w-0 flex-1">{header}</div>}
           <Button
             variant="ghost"

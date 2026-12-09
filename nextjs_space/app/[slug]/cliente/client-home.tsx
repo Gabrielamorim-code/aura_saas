@@ -15,7 +15,7 @@ import {
   type ServiceProfessionalOffer,
 } from '@/components/all-professionals-time-picker'
 import { CalendarDays, LogOut, Scissors, Clock, Star, User } from 'lucide-react'
-import { BrandLogo } from '@/components/brand-logo'
+import { TenantBrand } from '@/components/tenant-brand'
 import { signOut } from 'next-auth/react'
 import { toast } from 'sonner'
 import { useRouter } from 'next/navigation'
@@ -305,8 +305,7 @@ export function ClientHome({ slug, clientId, demoPreview = false, tenantName, up
       <header className="sticky top-0 z-30 border-b border-border/50 bg-background/95 backdrop-blur-xl">
         <div className="mx-auto flex max-w-3xl items-center justify-between px-4 py-3">
           <div className="flex items-center gap-2">
-            <BrandLogo size="sm" />
-            <span className="font-display text-lg font-bold">{tenantName}</span>
+            <TenantBrand tenantName={tenantName} />
           </div>
           <div className="flex items-center gap-2">
             {!demoPreview && <Link href={`/${slug}/cliente/perfil`}><Button variant="ghost" size="icon"><User className="h-4 w-4" /></Button></Link>}

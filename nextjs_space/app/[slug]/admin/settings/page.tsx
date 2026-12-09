@@ -10,10 +10,22 @@ export default async function SettingsPage({ params }: { params: Promise<{ slug:
   if (!session?.user) redirect('/login')
   const user = session.user as { role?: string; tenantSlug?: string | null }
   const roleHome = getRoleHome(user.role, user.tenantSlug) ?? '/login'
-  if (user.role !== 'ADMIN' && user.role !== 'SUPER_ADMIN') redirect(roleHome)
-  if (user.role === 'ADMIN' && user.tenantSlug !== slug) redirect(roleHome)
+  if (user.role !== 'ADMIN' || user.tenantSlug !== slug) redirect(roleHome)
   const prisma = getDbForSlug(slug)
   const tenant = await prisma.tenant.findUnique({ where: { slug } })
   if (!tenant) redirect('/login')
-  return <SettingsForm slug={slug} name={tenant.name} phone={tenant.phone ?? ''} address={tenant.address ?? ''} inactivityDays={tenant.inactivityDays} />
+  return (
+    <SettingsForm
+      slug={slug}
+      name={tenant.name}
+      phone={tenant.phone ?? ''}
+      address={tenant.address ?? ''}
+      inactivityDays={tenant.inactivityDays}
+      logo={tenant.logo}
+      themeMode={tenant.themeMode}
+      brandPrimary={tenant.brandPrimary}
+      brandSecondary={tenant.brandSecondary}
+      brandBackground={tenant.brandBackground}
+    />
+  )
 }

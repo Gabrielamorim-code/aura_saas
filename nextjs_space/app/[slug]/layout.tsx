@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { auth } from '@/auth'
 import { DemoRenewButton } from '@/components/demo-renew-button'
+import { TenantThemeWrapper } from '@/components/tenant-theme-wrapper'
 import { Button } from '@/components/ui/button'
 import { getDbForSlug, isDemoSlug } from '@/lib/db'
 import { notFound } from 'next/navigation'
@@ -21,19 +22,25 @@ export default async function TenantLayout({
   params: Promise<{ slug: string }>
 }) {
   const { slug } = await params
-  if (!isDemoSlug(slug)) return children
-
   const database = getDbForSlug(slug)
-  const [tenant, session] = await Promise.all([
-    database.tenant.findUnique({
-      where: { slug },
-      select: { name: true, expiresAt: true },
-    }),
-    auth(),
-  ])
-  if (!tenant) notFound()
+  const tenant = await database.tenant.findUnique({
+    where: { slug },
+    select: {
+      name: true,
+      logo: true,
+      expiresAt: true,
+      themeMode: true,
+      brandPrimary: true,
+      brandSecondary: true,
+      brandBackground: true,
+    },
+  })
+  if (!tenant) {
+    if (isDemoSlug(slug)) notFound()
+    return children
+  }
 
-  if (tenant.expiresAt && tenant.expiresAt <= new Date()) {
+  if (isDemoSlug(slug) && tenant.expiresAt && tenant.expiresAt <= new Date()) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-background p-4">
         <section className="w-full max-w-lg space-y-4 rounded-xl border bg-card p-6 text-center shadow-lg sm:p-8">
@@ -48,11 +55,19 @@ export default async function TenantLayout({
     )
   }
 
+  const session = isDemoSlug(slug) ? await auth() : null
   const user = session?.user as { tenantSlug?: string | null } | undefined
   const showDemoBanner = user?.tenantSlug === slug
 
   return (
-    <>
+    <TenantThemeWrapper
+      tenantName={tenant.name}
+      logo={tenant.logo}
+      themeMode={tenant.themeMode}
+      brandPrimary={tenant.brandPrimary}
+      brandSecondary={tenant.brandSecondary}
+      brandBackground={tenant.brandBackground}
+    >
       {showDemoBanner && (
         <nav
           aria-label="Navegação da demonstração"
@@ -69,6 +84,6 @@ export default async function TenantLayout({
         </nav>
       )}
       {children}
-    </>
+    </TenantThemeWrapper>
   )
 }

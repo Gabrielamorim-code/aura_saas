@@ -35,6 +35,10 @@ model Tenant {
   phone           String?
   address         String?
   logo            String?
+  themeMode       String          @default("DARK")
+  brandPrimary    String?
+  brandSecondary  String?
+  brandBackground String?
   inactivityDays  Int             @default(30)
   active          Boolean         @default(true)
   expiresAt       DateTime?
