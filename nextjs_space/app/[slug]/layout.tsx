@@ -4,6 +4,7 @@ import { DemoRenewButton } from '@/components/demo-renew-button'
 import { TenantThemeWrapper } from '@/components/tenant-theme-wrapper'
 import { Button } from '@/components/ui/button'
 import { getDbForSlug, isDemoSlug } from '@/lib/db'
+import { isValidSlug } from '@/lib/security/validators'
 import { notFound } from 'next/navigation'
 
 export const dynamic = 'force-dynamic'
@@ -22,12 +23,17 @@ export default async function TenantLayout({
   params: Promise<{ slug: string }>
 }) {
   const { slug } = await params
+  if (!isValidSlug(slug)) {
+    notFound()
+  }
+
   const database = getDbForSlug(slug)
   const tenant = await database.tenant.findUnique({
     where: { slug },
     select: {
       name: true,
       logo: true,
+      active: true,
       expiresAt: true,
       themeMode: true,
       brandPrimary: true,
@@ -40,7 +46,11 @@ export default async function TenantLayout({
     return children
   }
 
-  if (isDemoSlug(slug) && tenant.expiresAt && tenant.expiresAt <= new Date()) {
+  if (!tenant.active) {
+    notFound()
+  }
+
+  if (isDemoSlug(slug) && (!tenant.expiresAt || tenant.expiresAt <= new Date())) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-background p-4">
         <section className="w-full max-w-lg space-y-4 rounded-xl border bg-card p-6 text-center shadow-lg sm:p-8">

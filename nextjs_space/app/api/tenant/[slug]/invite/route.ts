@@ -1,53 +1,69 @@
 export const dynamic = 'force-dynamic'
+
+import crypto from 'node:crypto'
 import { NextResponse } from 'next/server'
-import { auth } from '@/auth'
-import { getDbForSlug } from '@/lib/db'
-import crypto from 'crypto'
+import { requireProfessionalOrAdmin } from '@/lib/security/auth-guard'
+import { handleApiError } from '@/lib/security/error-handler'
+import { isValidId, parseStrictJsonBody } from '@/lib/security/validators'
 
 export async function POST(request: Request, { params }: { params: Promise<{ slug: string }> }) {
-  const session = await auth()
-  if (!session?.user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 })
   const { slug } = await params
-  const prisma = getDbForSlug(slug)
-  const tenant = await prisma.tenant.findUnique({ where: { slug } })
-  if (!tenant) return NextResponse.json({ error: 'Salão não encontrado' }, { status: 404 })
-  let couponId: string | null = null
+  const access = await requireProfessionalOrAdmin(slug)
+  if (!access.ok) return access.response
+
   try {
-    const body = await request.json()
-    couponId = typeof body?.couponId === 'string' ? body.couponId : null
-  } catch {
-    return NextResponse.json({ error: 'Dados do convite inválidos' }, { status: 400 })
-  }
-  const user = session.user as { role?: string; professionalId?: string; tenantSlug?: string }
-  const role = user.role
-  const professionalId = user.professionalId
-  if (!['ADMIN', 'PROFESSIONAL', 'SUPER_ADMIN'].includes(role ?? '') || (role === 'ADMIN' && user.tenantSlug !== slug)) {
-    return NextResponse.json({ error: 'Não autorizado para este estabelecimento' }, { status: 403 })
-  }
-  if (role === 'PROFESSIONAL' && !(await prisma.professional.findFirst({ where: { id: professionalId, tenantId: tenant.id } }))) {
-    return NextResponse.json({ error: 'Não autorizado para este estabelecimento' }, { status: 403 })
-  }
-  let coupon = null
-  if (couponId) {
-    coupon = await prisma.coupon.findFirst({
-      where: {
-        id: couponId,
-        tenantId: tenant.id,
-        active: true,
-        OR: [{ validUntil: null }, { validUntil: { gte: new Date() } }],
-        ...(role === 'PROFESSIONAL' ? { professionalId } : {}),
-      },
-    })
-    if (!coupon || (coupon.maxUses !== null && coupon.usedCount >= coupon.maxUses)) {
-      return NextResponse.json({ error: 'Cupom inválido ou sem usos disponíveis' }, { status: 400 })
+    const parsed = await parseStrictJsonBody(request, ['couponId'])
+    if (!parsed.ok) {
+      return NextResponse.json({ error: parsed.error }, { status: 400 })
     }
+
+    const { couponId } = parsed.data
+    if (couponId !== undefined && couponId !== null && !isValidId(couponId)) {
+      return NextResponse.json({ error: 'Cupom inválido' }, { status: 400 })
+    }
+
+    let coupon: { id: string; code: string; type: string; value: number } | null = null
+    if (typeof couponId === 'string') {
+      const found = await access.prisma.coupon.findFirst({
+        where: {
+          id: couponId,
+          tenantId: access.tenant.id,
+          active: true,
+          OR: [{ validUntil: null }, { validUntil: { gte: new Date() } }],
+          ...(access.user.role === 'PROFESSIONAL'
+            ? { professionalId: access.user.professionalId ?? '' }
+            : {}),
+        },
+        select: {
+          id: true,
+          code: true,
+          type: true,
+          value: true,
+          maxUses: true,
+          usedCount: true,
+        },
+      })
+      if (!found || (found.maxUses !== null && found.usedCount >= found.maxUses)) {
+        return NextResponse.json({ error: 'Cupom inválido ou sem usos disponíveis' }, { status: 400 })
+      }
+      coupon = { id: found.id, code: found.code, type: found.type, value: found.value }
+    }
+
+    const token = crypto.randomBytes(16).toString('hex')
+    const invite = await access.prisma.inviteLink.create({
+      data: {
+        tenantId: access.tenant.id,
+        token,
+        expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+      },
+      select: { token: true },
+    })
+
+    return NextResponse.json({
+      token: invite.token,
+      coupon,
+    })
+  } catch (error) {
+    return handleApiError('tenant/invite/create', error, 'Erro ao gerar link de convite')
   }
-  const token = crypto.randomBytes(16).toString('hex')
-  const invite = await prisma.inviteLink.create({
-    data: { tenantId: tenant.id, token, expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000) },
-  })
-  return NextResponse.json({
-    token: invite.token,
-    coupon: coupon ? { id: coupon.id, code: coupon.code, type: coupon.type, value: coupon.value } : null,
-  })
 }

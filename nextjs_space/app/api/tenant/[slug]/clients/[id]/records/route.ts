@@ -1,109 +1,173 @@
 export const dynamic = 'force-dynamic'
 
 import { NextResponse } from 'next/server'
-import { auth } from '@/auth'
-import { getDbForSlug } from '@/lib/db'
+import { requireProfessionalOrAdmin } from '@/lib/security/auth-guard'
+import { handleApiError } from '@/lib/security/error-handler'
+import {
+  isValidId,
+  parseStrictJsonBody,
+  validateStringField,
+} from '@/lib/security/validators'
 
-export async function GET(_request: Request, { params }: { params: Promise<{ slug: string; id: string }> }) {
-  const session = await auth()
-  if (!session?.user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 })
+export async function GET(
+  _request: Request,
+  { params }: { params: Promise<{ slug: string; id: string }> },
+) {
   const { slug, id } = await params
-  const prisma = getDbForSlug(slug)
-  const tenant = await prisma.tenant.findUnique({ where: { slug } })
-  if (!tenant) return NextResponse.json({ error: 'Estabelecimento não encontrado' }, { status: 404 })
-
-  const role = (session.user as { role?: string; professionalId?: string }).role
-  const signedInUser = session.user as { role?: string; professionalId?: string; tenantSlug?: string }
-  const professionalId = signedInUser.professionalId
-  if (role === 'ADMIN' && signedInUser.tenantSlug !== slug) return NextResponse.json({ error: 'Não autorizado' }, { status: 403 })
-  const client = await prisma.user.findFirst({ where: { id, tenantId: tenant.id, role: 'CLIENT' } })
-  if (!client) return NextResponse.json({ error: 'Cliente não encontrado' }, { status: 404 })
-  if (role === 'PROFESSIONAL' && !professionalId) return NextResponse.json({ error: 'Não autorizado' }, { status: 403 })
-  if (!['PROFESSIONAL', 'ADMIN', 'SUPER_ADMIN'].includes(role ?? '')) {
-    return NextResponse.json({ error: 'Não autorizado' }, { status: 403 })
-  }
-  if (role === 'PROFESSIONAL' && !(await prisma.professional.findFirst({ where: { id: professionalId, tenantId: tenant.id, userId: session.user.id } }))) {
-    return NextResponse.json({ error: 'Não autorizado para este estabelecimento' }, { status: 403 })
+  if (!isValidId(id)) {
+    return NextResponse.json({ error: 'Identificador inválido.' }, { status: 400 })
   }
 
-  const records = await prisma.clientRecord.findMany({
-    where: { clientId: id, tenantId: tenant.id, ...(role === 'PROFESSIONAL' ? { professionalId } : {}) },
-    include: { professional: { include: { user: { select: { name: true } } } } },
-    orderBy: { createdAt: 'desc' },
-    take: 100,
-  })
-  return NextResponse.json(records.map((record) => ({
-    id: record.id,
-    procedure: record.procedure,
-    notes: record.notes,
-    createdAt: record.createdAt,
-    professionalName: record.professional.user.name,
-  })))
-}
-
-export async function POST(request: Request, { params }: { params: Promise<{ slug: string; id: string }> }) {
-  const session = await auth()
-  if (!session?.user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 })
-  const { slug, id } = await params
-  const prisma = getDbForSlug(slug)
-  const tenant = await prisma.tenant.findUnique({ where: { slug } })
-  if (!tenant) return NextResponse.json({ error: 'Estabelecimento não encontrado' }, { status: 404 })
+  const access = await requireProfessionalOrAdmin(slug)
+  if (!access.ok) return access.response
 
   try {
-    const { procedure, notes, appointmentId, professionalId: requestedProId } = await request.json()
-    if (typeof procedure !== 'string' || !procedure.trim()) {
-      return NextResponse.json({ error: 'Informe o procedimento ou evolução' }, { status: 400 })
+    const client = await access.prisma.user.findFirst({
+      where: { id, tenantId: access.tenant.id, role: 'CLIENT' },
+      select: { id: true },
+    })
+    if (!client) {
+      return NextResponse.json({ error: 'Cliente não encontrado' }, { status: 404 })
     }
 
-    const role = (session.user as { role?: string; professionalId?: string }).role
-    const sessionProId = (session.user as { professionalId?: string }).professionalId
-    const tenantSlug = (session.user as { tenantSlug?: string }).tenantSlug
-    if (!['PROFESSIONAL', 'ADMIN', 'SUPER_ADMIN'].includes(role ?? '')) {
-      return NextResponse.json({ error: 'Não autorizado' }, { status: 403 })
+    const records = await access.prisma.clientRecord.findMany({
+      where: {
+        clientId: id,
+        tenantId: access.tenant.id,
+        ...(access.user.role === 'PROFESSIONAL'
+          ? { professionalId: access.user.professionalId ?? '' }
+          : {}),
+      },
+      select: {
+        id: true,
+        procedure: true,
+        notes: true,
+        createdAt: true,
+        professional: { select: { user: { select: { name: true } } } },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+    })
+
+    return NextResponse.json(
+      records.map((record) => ({
+        id: record.id,
+        procedure: record.procedure,
+        notes: record.notes,
+        createdAt: record.createdAt,
+        professionalName: record.professional.user.name,
+      })),
+    )
+  } catch (error) {
+    return handleApiError('tenant/clients/records/get', error, 'Erro ao carregar prontuário')
+  }
+}
+
+export async function POST(
+  request: Request,
+  { params }: { params: Promise<{ slug: string; id: string }> },
+) {
+  const { slug, id } = await params
+  if (!isValidId(id)) {
+    return NextResponse.json({ error: 'Identificador inválido.' }, { status: 400 })
+  }
+
+  const access = await requireProfessionalOrAdmin(slug)
+  if (!access.ok) return access.response
+
+  try {
+    const parsed = await parseStrictJsonBody(request, [
+      'procedure',
+      'notes',
+      'appointmentId',
+      'professionalId',
+    ])
+    if (!parsed.ok) {
+      return NextResponse.json({ error: parsed.error }, { status: 400 })
     }
-    if (role === 'ADMIN' && tenantSlug !== slug) return NextResponse.json({ error: 'Não autorizado' }, { status: 403 })
-    const professionalId = role === 'PROFESSIONAL' ? sessionProId : requestedProId
-    if (!professionalId) return NextResponse.json({ error: 'Profissional não encontrado' }, { status: 400 })
+
+    const { procedure, notes, appointmentId, professionalId: requestedProId } = parsed.data
+    const procResult = validateStringField(procedure, { required: true, minLength: 1, maxLength: 200 })
+    if (!procResult.ok || !procResult.value) {
+      return NextResponse.json({ error: 'Informe o procedimento ou evolução (até 200 caracteres)' }, { status: 400 })
+    }
+
+    const notesResult = validateStringField(notes, { required: false, maxLength: 2000 })
+    if (!notesResult.ok) {
+      return NextResponse.json({ error: 'Observações devem ter até 2000 caracteres.' }, { status: 400 })
+    }
+
+    if (appointmentId !== undefined && appointmentId !== null && !isValidId(appointmentId)) {
+      return NextResponse.json({ error: 'Agendamento inválido.' }, { status: 400 })
+    }
+
+    const professionalId =
+      access.user.role === 'PROFESSIONAL'
+        ? access.user.professionalId
+        : isValidId(requestedProId)
+          ? requestedProId
+          : null
+
+    if (!professionalId) {
+      return NextResponse.json({ error: 'Profissional não encontrado' }, { status: 400 })
+    }
 
     const [client, professional] = await Promise.all([
-      prisma.user.findFirst({ where: { id, tenantId: tenant.id, role: 'CLIENT' } }),
-      prisma.professional.findFirst({
+      access.prisma.user.findFirst({
+        where: { id, tenantId: access.tenant.id, role: 'CLIENT' },
+        select: { id: true },
+      }),
+      access.prisma.professional.findFirst({
         where: {
           id: professionalId,
-          tenantId: tenant.id,
-          ...(role === 'PROFESSIONAL' ? { userId: session.user.id } : {}),
+          tenantId: access.tenant.id,
         },
+        select: { id: true },
       }),
     ])
-    if (!client || !professional) return NextResponse.json({ error: 'Cliente ou profissional inválido' }, { status: 404 })
-
-    if (appointmentId) {
-      const appointment = await prisma.appointment.findFirst({
-        where: { id: appointmentId, clientId: id, professionalId, tenantId: tenant.id },
-      })
-      if (!appointment) return NextResponse.json({ error: 'Agendamento não encontrado' }, { status: 404 })
+    if (!client || !professional) {
+      return NextResponse.json({ error: 'Cliente ou profissional inválido' }, { status: 404 })
     }
 
-    const record = await prisma.clientRecord.create({
+    if (typeof appointmentId === 'string') {
+      const appointment = await access.prisma.appointment.findFirst({
+        where: { id: appointmentId, clientId: id, professionalId, tenantId: access.tenant.id },
+        select: { id: true },
+      })
+      if (!appointment) {
+        return NextResponse.json({ error: 'Agendamento não encontrado' }, { status: 404 })
+      }
+    }
+
+    const record = await access.prisma.clientRecord.create({
       data: {
         clientId: id,
         professionalId,
-        tenantId: tenant.id,
-        appointmentId: appointmentId || null,
-        procedure: procedure.trim(),
-        notes: typeof notes === 'string' ? notes.trim() || null : null,
+        tenantId: access.tenant.id,
+        appointmentId: typeof appointmentId === 'string' ? appointmentId : null,
+        procedure: procResult.value,
+        notes: notesResult.value,
       },
-      include: { professional: { include: { user: { select: { name: true } } } } },
+      select: {
+        id: true,
+        procedure: true,
+        notes: true,
+        createdAt: true,
+        professional: { select: { user: { select: { name: true } } } },
+      },
     })
-    return NextResponse.json({
-      id: record.id,
-      procedure: record.procedure,
-      notes: record.notes,
-      createdAt: record.createdAt,
-      professionalName: record.professional.user.name,
-    }, { status: 201 })
+
+    return NextResponse.json(
+      {
+        id: record.id,
+        procedure: record.procedure,
+        notes: record.notes,
+        createdAt: record.createdAt,
+        professionalName: record.professional.user.name,
+      },
+      { status: 201 },
+    )
   } catch (error) {
-    console.error('Create client record error:', error)
-    return NextResponse.json({ error: 'Não foi possível salvar o prontuário' }, { status: 500 })
+    return handleApiError('tenant/clients/records/create', error, 'Não foi possível salvar o prontuário')
   }
 }

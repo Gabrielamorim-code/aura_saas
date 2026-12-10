@@ -1,6 +1,6 @@
 import { auth } from '@/auth'
 import { redirect } from 'next/navigation'
-import { getDbForSlug } from '@/lib/db'
+import { getDbForSlug, isDemoSlug } from '@/lib/db'
 import { getRoleHome } from '@/lib/auth-redirect'
 import { TenantAdminDashboard } from './dashboard'
 
@@ -17,22 +17,55 @@ export default async function TenantAdminPage({ params }: { params: Promise<{ sl
 
   const tenant = await prisma.tenant.findUnique({
     where: { slug },
-    include: {
+    select: {
+      id: true,
+      name: true,
+      phone: true,
+      address: true,
+      inactivityDays: true,
+      active: true,
+      expiresAt: true,
       services: {
         orderBy: { createdAt: 'desc' },
-        include: { professional: { include: { user: { select: { name: true } } } } },
+        select: {
+          id: true,
+          name: true,
+          description: true,
+          duration: true,
+          price: true,
+          active: true,
+          professionalId: true,
+          professional: { select: { user: { select: { name: true } } } },
+        },
       },
       schedules: {
-        include: { professional: { include: { user: { select: { name: true } } } } },
         orderBy: [{ professionalId: 'asc' }, { dayOfWeek: 'asc' }],
+        select: {
+          id: true,
+          professionalId: true,
+          dayOfWeek: true,
+          startTime: true,
+          endTime: true,
+          professional: { select: { user: { select: { name: true } } } },
+        },
       },
       coupons: {
         where: { active: true, OR: [{ validUntil: null }, { validUntil: { gte: new Date() } }] },
         orderBy: { createdAt: 'desc' },
+        select: {
+          id: true,
+          code: true,
+          type: true,
+          value: true,
+          maxUses: true,
+          usedCount: true,
+          professionalId: true,
+        },
       },
     },
   })
-  if (!tenant) redirect('/login')
+  if (!tenant || !tenant.active) redirect('/login')
+  if (isDemoSlug(slug) && (!tenant.expiresAt || tenant.expiresAt <= new Date())) redirect('/login')
 
   const now = new Date()
   const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate())
@@ -53,37 +86,72 @@ export default async function TenantAdminPage({ params }: { params: Promise<{ sl
       prisma.user.count({ where: { tenantId: tenant.id, role: 'CLIENT' } }),
       prisma.professional.findMany({
         where: { tenantId: tenant.id },
-        include: {
+        select: {
+          id: true,
+          active: true,
+          specialties: true,
+          bio: true,
           user: { select: { name: true, email: true, phone: true } },
-          services: true,
           _count: { select: { appointments: true, services: true } },
         },
       }),
       prisma.user.findMany({
         where: { tenantId: tenant.id, role: 'CLIENT' },
         orderBy: { createdAt: 'desc' },
-        include: {
-          primaryPro: { include: { user: { select: { name: true } } } },
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          phone: true,
+          createdAt: true,
+          primaryProId: true,
+          primaryPro: { select: { user: { select: { name: true } } } },
         },
       }),
       prisma.appointment.findMany({
         where: { tenantId: tenant.id },
         orderBy: { date: 'desc' },
         take: 200,
-        include: {
-          service: true,
+        select: {
+          id: true,
+          professionalId: true,
+          date: true,
+          startTime: true,
+          endTime: true,
+          status: true,
+          service: { select: { name: true, duration: true, price: true } },
           client: { select: { name: true, phone: true, email: true } },
-          professional: { include: { user: { select: { name: true } } } },
+          professional: { select: { user: { select: { name: true } } } },
         },
       }),
       prisma.coupon.findMany({
         where: { tenantId: tenant.id },
         orderBy: { createdAt: 'desc' },
-        include: { professional: { include: { user: { select: { name: true } } } } },
+        select: {
+          id: true,
+          code: true,
+          type: true,
+          value: true,
+          validUntil: true,
+          maxUses: true,
+          usedCount: true,
+          active: true,
+          singleUsePerClient: true,
+          professionalId: true,
+          professional: { select: { user: { select: { name: true } } } },
+        },
       }),
       prisma.professionalMessageTemplate.findMany({
         where: { tenantId: tenant.id },
-        include: { professional: { select: { user: { select: { name: true } } } } },
+        select: {
+          id: true,
+          name: true,
+          content: true,
+          professionalId: true,
+          createdAt: true,
+          updatedAt: true,
+          professional: { select: { user: { select: { name: true } } } },
+        },
         orderBy: { updatedAt: 'desc' },
       }),
     ])
@@ -109,7 +177,7 @@ export default async function TenantAdminPage({ params }: { params: Promise<{ sl
         appointmentsCount: p._count?.appointments ?? 0,
         servicesCount: p._count?.services ?? 0,
       }))}
-      clients={clients.map((c: any) => ({
+      clients={clients.map((c) => ({
         id: c.id,
         name: c.name,
         email: c.email,
@@ -141,12 +209,12 @@ export default async function TenantAdminPage({ params }: { params: Promise<{ sl
         price: s.price,
         active: s.active,
         professionalId: s.professionalId,
-        professionalName: (s as any).professional?.user?.name ?? 'Profissional',
+        professionalName: s.professional?.user?.name ?? 'Profissional',
       }))}
       schedules={(tenant.schedules || []).map((sch) => ({
         id: sch.id,
         professionalId: sch.professionalId,
-        professionalName: (sch as any).professional?.user?.name ?? 'Profissional',
+        professionalName: sch.professional?.user?.name ?? 'Profissional',
         dayOfWeek: sch.dayOfWeek,
         startTime: sch.startTime,
         endTime: sch.endTime,
@@ -168,13 +236,15 @@ export default async function TenantAdminPage({ params }: { params: Promise<{ sl
         id: professional.id,
         name: professional.user?.name ?? 'Profissional',
       }))}
-      inviteCoupons={(tenant.coupons || []).filter((coupon) => coupon.maxUses === null || coupon.usedCount < coupon.maxUses).map((coupon) => ({
-        id: coupon.id,
-        code: coupon.code,
-        type: coupon.type,
-        value: coupon.value,
-        professionalId: coupon.professionalId,
-      }))}
+      inviteCoupons={(tenant.coupons || [])
+        .filter((coupon) => coupon.maxUses === null || coupon.usedCount < coupon.maxUses)
+        .map((coupon) => ({
+          id: coupon.id,
+          code: coupon.code,
+          type: coupon.type,
+          value: coupon.value,
+          professionalId: coupon.professionalId,
+        }))}
       messages={messages.map((message) => ({
         id: message.id,
         name: message.name,

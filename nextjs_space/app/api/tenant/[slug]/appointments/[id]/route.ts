@@ -1,52 +1,127 @@
 export const dynamic = 'force-dynamic'
+
 import { NextResponse } from 'next/server'
-import { auth } from '@/auth'
-import { getDbForSlug } from '@/lib/db'
+import { requireTenantAccess } from '@/lib/security/auth-guard'
+import { handleApiError } from '@/lib/security/error-handler'
+import {
+  isValidId,
+  parseStrictJsonBody,
+  validateStringField,
+} from '@/lib/security/validators'
 
-export async function PATCH(request: Request, { params }: { params: Promise<{ slug: string; id: string }> }) {
-  const session = await auth()
-  if (!session?.user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 })
+const ALLOWED_STATUSES = ['PENDING', 'CONFIRMED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'] as const
+
+export async function PATCH(
+  request: Request,
+  { params }: { params: Promise<{ slug: string; id: string }> },
+) {
   const { slug, id } = await params
-  const prisma = getDbForSlug(slug)
-  try {
-    const data = await request.json()
-    const appointment = await prisma.appointment.findFirst({
-      where: { id, tenant: { slug } },
-      include: { professional: { select: { userId: true } } },
-    })
-    if (!appointment) return NextResponse.json({ error: 'Agendamento não encontrado' }, { status: 404 })
+  if (!isValidId(id)) {
+    return NextResponse.json({ error: 'Identificador inválido.' }, { status: 400 })
+  }
 
-    const role = (session.user as { role?: string }).role
-    const userId = session.user.id
-    const tenantSlug = (session.user as { tenantSlug?: string }).tenantSlug
+  const access = await requireTenantAccess(slug)
+  if (!access.ok) return access.response
+
+  try {
+    const parsed = await parseStrictJsonBody(request, ['status', 'notes'])
+    if (!parsed.ok) {
+      return NextResponse.json({ error: parsed.error }, { status: 400 })
+    }
+
+    const { status, notes } = parsed.data
+    const appointment = await access.prisma.appointment.findFirst({
+      where: { id, tenantId: access.tenant.id },
+      select: {
+        id: true,
+        status: true,
+        clientId: true,
+        professionalId: true,
+      },
+    })
+    if (!appointment) {
+      return NextResponse.json({ error: 'Agendamento não encontrado' }, { status: 404 })
+    }
+
+    const { role, id: userId, professionalId } = access.user
     if (
-      (role === 'PROFESSIONAL' && appointment.professional.userId !== userId) ||
-      (role === 'CLIENT' && appointment.clientId !== userId) ||
-      (role === 'ADMIN' && tenantSlug !== slug) ||
-      !['PROFESSIONAL', 'ADMIN', 'SUPER_ADMIN', 'CLIENT'].includes(role ?? '')
+      (role === 'PROFESSIONAL' && appointment.professionalId !== professionalId) ||
+      (role === 'CLIENT' && appointment.clientId !== userId)
     ) {
       return NextResponse.json({ error: 'Não autorizado' }, { status: 403 })
     }
 
-    const allowedStatuses = ['PENDING', 'CONFIRMED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED']
-    if (data.status !== undefined && !allowedStatuses.includes(data.status)) {
+    if (
+      status !== undefined &&
+      (typeof status !== 'string' ||
+        !ALLOWED_STATUSES.includes(status as (typeof ALLOWED_STATUSES)[number]))
+    ) {
       return NextResponse.json({ error: 'Status inválido' }, { status: 400 })
     }
-    if (role === 'CLIENT' && !['CONFIRMED', 'CANCELLED'].includes(data.status)) {
-      return NextResponse.json({ error: 'Clientes podem confirmar ou cancelar seus agendamentos' }, { status: 403 })
+
+    if (role === 'CLIENT') {
+      if (notes !== undefined) {
+        return NextResponse.json({ error: 'Clientes não podem alterar observações internas.' }, { status: 403 })
+      }
+      if (status !== 'CONFIRMED' && status !== 'CANCELLED') {
+        return NextResponse.json(
+          { error: 'Clientes podem confirmar ou cancelar seus agendamentos' },
+          { status: 403 },
+        )
+      }
+      if (status === 'CONFIRMED' && appointment.status !== 'PENDING') {
+        return NextResponse.json(
+          { error: 'Apenas agendamentos pendentes podem ser confirmados' },
+          { status: 400 },
+        )
+      }
+      if (status === 'CANCELLED' && !['PENDING', 'CONFIRMED'].includes(appointment.status)) {
+        return NextResponse.json(
+          { error: 'Este agendamento não pode mais ser cancelado' },
+          { status: 400 },
+        )
+      }
     }
-    if (role === 'CLIENT' && data.status === 'CONFIRMED' && appointment.status !== 'PENDING') {
-      return NextResponse.json({ error: 'Apenas agendamentos pendentes podem ser confirmados' }, { status: 400 })
+
+    const updateData: {
+      status?: (typeof ALLOWED_STATUSES)[number]
+      notes?: string | null
+    } = {}
+
+    if (status !== undefined) {
+      updateData.status = status as (typeof ALLOWED_STATUSES)[number]
     }
-    if (role === 'CLIENT' && data.status === 'CANCELLED' && !['PENDING', 'CONFIRMED'].includes(appointment.status)) {
-      return NextResponse.json({ error: 'Este agendamento não pode mais ser cancelado' }, { status: 400 })
+    if (notes !== undefined) {
+      const notesResult = validateStringField(notes, { required: false, maxLength: 1000 })
+      if (!notesResult.ok) {
+        return NextResponse.json({ error: 'Observações inválidas (máximo 1000 caracteres).' }, { status: 400 })
+      }
+      updateData.notes = notesResult.value
     }
-    const updateData = {
-      ...(data.status !== undefined ? { status: data.status } : {}),
-      ...(data.notes !== undefined ? { notes: typeof data.notes === 'string' ? data.notes : null } : {}),
+
+    if (!Object.keys(updateData).length) {
+      return NextResponse.json({ error: 'Nenhuma alteração informada' }, { status: 400 })
     }
-    if (!Object.keys(updateData).length) return NextResponse.json({ error: 'Nenhuma alteração informada' }, { status: 400 })
-    const appt = await prisma.appointment.update({ where: { id }, data: updateData })
-    return NextResponse.json(appt)
-  } catch (e) { console.error(e); return NextResponse.json({ error: 'Erro' }, { status: 500 }) }
+
+    await access.prisma.appointment.updateMany({
+      where: { id: appointment.id, tenantId: access.tenant.id },
+      data: updateData,
+    })
+
+    const updated = await access.prisma.appointment.findFirst({
+      where: { id: appointment.id, tenantId: access.tenant.id },
+      select: {
+        id: true,
+        status: true,
+        notes: true,
+        date: true,
+        startTime: true,
+        endTime: true,
+      },
+    })
+
+    return NextResponse.json(updated)
+  } catch (error) {
+    return handleApiError('tenant/appointments/update', error, 'Erro ao atualizar agendamento')
+  }
 }

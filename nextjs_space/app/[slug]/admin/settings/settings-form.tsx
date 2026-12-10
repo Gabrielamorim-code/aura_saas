@@ -176,14 +176,14 @@ export function SettingsForm({
                   <input
                     id="tenant-logo"
                     type="file"
-                    accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                    accept="image/png,image/jpeg,image/webp"
                     className="sr-only"
                     onChange={handleLogoSelection}
                     disabled={processingLogo}
                   />
                 </div>
               </div>
-              <p className="text-xs text-muted-foreground">PNG, JPG, WEBP ou SVG; até 10 MB. A imagem é otimizada para PNG e no máximo 512 × 512 px.</p>
+              <p className="text-xs text-muted-foreground">PNG, JPG ou WEBP; até 10 MB no envio. A imagem é otimizada para até 512 × 512 px (máx. 600 KB).</p>
             </div>
 
             <fieldset className="space-y-3">

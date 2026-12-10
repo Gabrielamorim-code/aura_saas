@@ -12,35 +12,53 @@ export default async function AdminPage() {
   const user = session.user as { role?: string; tenantSlug?: string | null }
   if (user.role !== 'SUPER_ADMIN') redirect(getRoleHome(user.role, user.tenantSlug) ?? '/login')
 
-  const tenants = await prisma.tenant.findMany({
-    orderBy: { createdAt: 'desc' },
-    include: {
-      _count: { select: { users: true, professionals: true, appointments: true, services: true } },
-    },
-  })
-
-  const users = await prisma.user.findMany({
-    orderBy: { createdAt: 'desc' },
-    include: {
-      tenant: { select: { name: true, slug: true } },
-      professional: { select: { id: true, specialties: true } },
-    },
-  })
-
-  const appointments = await prisma.appointment.findMany({
-    orderBy: { date: 'desc' },
-    take: 100,
-    include: {
-      tenant: { select: { name: true, slug: true } },
-      client: { select: { name: true, email: true, phone: true } },
-      professional: { include: { user: { select: { name: true } } } },
-      service: { select: { name: true, price: true, duration: true } },
-    },
-  })
+  const [tenants, users, appointments] = await Promise.all([
+    prisma.tenant.findMany({
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        slug: true,
+        name: true,
+        phone: true,
+        address: true,
+        inactivityDays: true,
+        active: true,
+        createdAt: true,
+        _count: { select: { users: true, professionals: true, appointments: true, services: true } },
+      },
+    }),
+    prisma.user.findMany({
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        phone: true,
+        role: true,
+        createdAt: true,
+        tenant: { select: { name: true, slug: true } },
+      },
+    }),
+    prisma.appointment.findMany({
+      orderBy: { date: 'desc' },
+      take: 100,
+      select: {
+        id: true,
+        date: true,
+        startTime: true,
+        endTime: true,
+        status: true,
+        tenant: { select: { name: true } },
+        client: { select: { name: true, phone: true } },
+        professional: { select: { user: { select: { name: true } } } },
+        service: { select: { name: true, price: true } },
+      },
+    }),
+  ])
 
   return (
     <SuperAdminDashboard
-      tenants={tenants.map((t: any) => ({
+      tenants={tenants.map((t) => ({
         id: t.id,
         slug: t.slug,
         name: t.name,
@@ -54,7 +72,7 @@ export default async function AdminPage() {
         appointments: t._count?.appointments ?? 0,
         services: t._count?.services ?? 0,
       }))}
-      allUsers={users.map((u: any) => ({
+      allUsers={users.map((u) => ({
         id: u.id,
         name: u.name,
         email: u.email,
@@ -64,7 +82,7 @@ export default async function AdminPage() {
         tenantName: u.tenant?.name ?? 'Geral / Sem salão',
         tenantSlug: u.tenant?.slug ?? '',
       }))}
-      allAppointments={appointments.map((a: any) => ({
+      allAppointments={appointments.map((a) => ({
         id: a.id,
         tenantName: a.tenant?.name ?? 'Salão',
         clientName: a.client?.name ?? 'Cliente',

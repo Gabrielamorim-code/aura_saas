@@ -1,80 +1,147 @@
 export const dynamic = 'force-dynamic'
+
 import { NextResponse } from 'next/server'
-import { auth } from '@/auth'
-import { getDbForSlug } from '@/lib/db'
+import { getDbForSlug, isDemoSlug } from '@/lib/db'
+import { requireProfessionalOrAdmin } from '@/lib/security/auth-guard'
+import { handleApiError } from '@/lib/security/error-handler'
+import {
+  isValidId,
+  isValidSlug,
+  isValidTimeHHMM,
+  parseStrictJsonBody,
+} from '@/lib/security/validators'
 
 export async function GET(request: Request, { params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params
-  const prisma = getDbForSlug(slug)
-  const tenant = await prisma.tenant.findUnique({ where: { slug } })
-  if (!tenant) return NextResponse.json([])
-  const proId = new URL(request.url).searchParams.get('professionalId')
-  const where: any = { tenantId: tenant.id }
-  if (proId) where.professionalId = proId
-  const schedules = await prisma.schedule.findMany({ where, orderBy: { dayOfWeek: 'asc' } })
-  return NextResponse.json(schedules)
+  if (!isValidSlug(slug)) {
+    return NextResponse.json({ error: 'Estabelecimento inválido' }, { status: 400 })
+  }
+
+  try {
+    const prisma = getDbForSlug(slug)
+    const tenant = await prisma.tenant.findUnique({
+      where: { slug },
+      select: { id: true, active: true, expiresAt: true },
+    })
+    if (!tenant || !tenant.active) return NextResponse.json([])
+    if (isDemoSlug(slug) && (!tenant.expiresAt || tenant.expiresAt <= new Date())) {
+      return NextResponse.json({ error: 'Esta demonstração expirou' }, { status: 410 })
+    }
+
+    const proId = new URL(request.url).searchParams.get('professionalId')
+    if (proId && !isValidId(proId)) {
+      return NextResponse.json({ error: 'Profissional inválido' }, { status: 400 })
+    }
+
+    const schedules = await prisma.schedule.findMany({
+      where: {
+        tenantId: tenant.id,
+        ...(proId ? { professionalId: proId } : {}),
+      },
+      orderBy: { dayOfWeek: 'asc' },
+      select: {
+        id: true,
+        professionalId: true,
+        dayOfWeek: true,
+        startTime: true,
+        endTime: true,
+      },
+    })
+    return NextResponse.json(schedules)
+  } catch (error) {
+    return handleApiError('tenant/schedules/get', error, 'Erro ao consultar horários')
+  }
 }
 
 export async function POST(request: Request, { params }: { params: Promise<{ slug: string }> }) {
-  const session = await auth()
-  if (!session?.user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 })
   const { slug } = await params
-  const prisma = getDbForSlug(slug)
-  const user = session.user as { role?: string; tenantSlug?: string; professionalId?: string }
-  if (
-    !['PROFESSIONAL', 'ADMIN', 'SUPER_ADMIN'].includes(user.role ?? '') ||
-    (user.role === 'ADMIN' && user.tenantSlug !== slug)
-  ) {
-    return NextResponse.json({ error: 'Não autorizado para este estabelecimento' }, { status: 403 })
-  }
-  const tenant = await prisma.tenant.findUnique({ where: { slug } })
-  if (!tenant) return NextResponse.json({ error: 'Não encontrado' }, { status: 404 })
+  const access = await requireProfessionalOrAdmin(slug)
+  if (!access.ok) return access.response
+
   try {
-    const { professionalId, schedules, dayOfWeek, startTime, endTime } = await request.json()
-    if (!professionalId) {
-      return NextResponse.json({ error: 'Selecione um profissional' }, { status: 400 })
+    const parsed = await parseStrictJsonBody(request, [
+      'professionalId',
+      'schedules',
+      'dayOfWeek',
+      'startTime',
+      'endTime',
+    ])
+    if (!parsed.ok) {
+      return NextResponse.json({ error: parsed.error }, { status: 400 })
     }
 
-    const professional = await prisma.professional.findFirst({
-      where: { id: professionalId, tenantId: tenant.id },
-    })
-    if (!professional) return NextResponse.json({ error: 'Profissional não encontrado neste estabelecimento' }, { status: 404 })
-    if (user.role === 'PROFESSIONAL' && user.professionalId !== professionalId) {
+    const { professionalId, schedules, dayOfWeek, startTime, endTime } = parsed.data
+    if (!isValidId(professionalId)) {
+      return NextResponse.json({ error: 'Selecione um profissional válido' }, { status: 400 })
+    }
+
+    if (access.user.role === 'PROFESSIONAL' && access.user.professionalId !== professionalId) {
       return NextResponse.json({ error: 'Não autorizado para este profissional' }, { status: 403 })
     }
 
-    if (Array.isArray(schedules)) {
-      const valid = schedules.every((schedule) =>
-        Number.isInteger(schedule.dayOfWeek) &&
-        schedule.dayOfWeek >= 0 &&
-        schedule.dayOfWeek <= 6 &&
-        typeof schedule.startTime === 'string' &&
-        /^\d{2}:\d{2}$/.test(schedule.startTime) &&
-        typeof schedule.endTime === 'string' &&
-        /^\d{2}:\d{2}$/.test(schedule.endTime) &&
-        schedule.endTime > schedule.startTime
+    const professional = await access.prisma.professional.findFirst({
+      where: { id: professionalId, tenantId: access.tenant.id },
+      select: { id: true },
+    })
+    if (!professional) {
+      return NextResponse.json(
+        { error: 'Profissional não encontrado neste estabelecimento' },
+        { status: 404 },
       )
-      const uniqueDays = new Set(schedules.map((schedule) => schedule.dayOfWeek))
-      if (!valid || uniqueDays.size !== schedules.length) {
+    }
+
+    if (Array.isArray(schedules)) {
+      const normalized = schedules.map((item) => {
+        if (!item || typeof item !== 'object') return null
+        const row = item as { dayOfWeek?: unknown; startTime?: unknown; endTime?: unknown }
+        if (
+          !Number.isInteger(row.dayOfWeek) ||
+          (row.dayOfWeek as number) < 0 ||
+          (row.dayOfWeek as number) > 6 ||
+          !isValidTimeHHMM(row.startTime) ||
+          !isValidTimeHHMM(row.endTime) ||
+          row.endTime <= row.startTime
+        ) {
+          return null
+        }
+        return {
+          dayOfWeek: row.dayOfWeek as number,
+          startTime: row.startTime,
+          endTime: row.endTime,
+        }
+      })
+
+      const validItems = normalized.filter((item): item is NonNullable<typeof item> => item !== null)
+      const uniqueDays = new Set(validItems.map((s) => s.dayOfWeek))
+      if (validItems.length !== schedules.length || uniqueDays.size !== validItems.length) {
         return NextResponse.json({ error: 'A grade contém dias ou horários inválidos' }, { status: 400 })
       }
 
-      const saved = await prisma.$transaction(async (transaction) => {
-        await transaction.schedule.deleteMany({ where: { tenantId: tenant.id, professionalId } })
-        if (schedules.length) {
+      const saved = await access.prisma.$transaction(async (transaction) => {
+        await transaction.schedule.deleteMany({
+          where: { tenantId: access.tenant.id, professionalId },
+        })
+        if (validItems.length) {
           await transaction.schedule.createMany({
-            data: schedules.map((schedule) => ({
+            data: validItems.map((schedule) => ({
               dayOfWeek: schedule.dayOfWeek,
               startTime: schedule.startTime,
               endTime: schedule.endTime,
-              tenantId: tenant.id,
+              tenantId: access.tenant.id,
               professionalId,
             })),
           })
         }
         return transaction.schedule.findMany({
-          where: { tenantId: tenant.id, professionalId },
+          where: { tenantId: access.tenant.id, professionalId },
           orderBy: { dayOfWeek: 'asc' },
+          select: {
+            id: true,
+            professionalId: true,
+            dayOfWeek: true,
+            startTime: true,
+            endTime: true,
+          },
         })
       })
       return NextResponse.json(saved)
@@ -86,22 +153,42 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
       !Number.isInteger(parsedDay) ||
       parsedDay < 0 ||
       parsedDay > 6 ||
-      typeof startTime !== 'string' ||
-      !/^\d{2}:\d{2}$/.test(startTime) ||
-      typeof endTime !== 'string' ||
-      !/^\d{2}:\d{2}$/.test(endTime) ||
+      !isValidTimeHHMM(startTime) ||
+      !isValidTimeHHMM(endTime) ||
       endTime <= startTime
     ) {
       return NextResponse.json({ error: 'Preencha um dia e horários válidos' }, { status: 400 })
     }
-    const schedule = await prisma.schedule.upsert({
-      where: { id: (await prisma.schedule.findFirst({ where: { tenantId: tenant.id, professionalId, dayOfWeek: parsedDay } }))?.id ?? '__missing_schedule__' },
-      update: { startTime, endTime },
-      create: { professionalId, tenantId: tenant.id, dayOfWeek: parsedDay, startTime, endTime },
+
+    const existing = await access.prisma.schedule.findFirst({
+      where: { tenantId: access.tenant.id, professionalId, dayOfWeek: parsedDay },
+      select: { id: true },
     })
-    return NextResponse.json(schedule)
-  } catch (e) {
-    console.error(e)
-    return NextResponse.json({ error: 'Erro ao salvar horário' }, { status: 500 })
+
+    if (existing) {
+      await access.prisma.schedule.updateMany({
+        where: { id: existing.id, tenantId: access.tenant.id, professionalId },
+        data: { startTime, endTime },
+      })
+      const updated = await access.prisma.schedule.findFirst({
+        where: { id: existing.id, tenantId: access.tenant.id },
+        select: { id: true, professionalId: true, dayOfWeek: true, startTime: true, endTime: true },
+      })
+      return NextResponse.json(updated)
+    }
+
+    const created = await access.prisma.schedule.create({
+      data: {
+        professionalId,
+        tenantId: access.tenant.id,
+        dayOfWeek: parsedDay,
+        startTime,
+        endTime,
+      },
+      select: { id: true, professionalId: true, dayOfWeek: true, startTime: true, endTime: true },
+    })
+    return NextResponse.json(created, { status: 201 })
+  } catch (error) {
+    return handleApiError('tenant/schedules/save', error, 'Erro ao salvar horário')
   }
 }

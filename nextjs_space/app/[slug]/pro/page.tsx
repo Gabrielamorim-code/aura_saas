@@ -1,6 +1,6 @@
 import { auth } from '@/auth'
 import { redirect } from 'next/navigation'
-import { getDbForSlug } from '@/lib/db'
+import { getDbForSlug, isDemoSlug } from '@/lib/db'
 import { getRoleHome } from '@/lib/auth-redirect'
 import type { ProfessionalDashboardTab } from '@/components/layouts/professional-panel-shell'
 import { ProDashboard } from './dashboard'
@@ -27,20 +27,24 @@ export default async function ProPage({
     'new_booking',
   ]
   const initialTab = dashboardTabs.includes(tab as ProfessionalDashboardTab)
-    ? tab as ProfessionalDashboardTab
+    ? (tab as ProfessionalDashboardTab)
     : 'overview'
+
   const session = await auth()
   if (!session?.user) redirect('/login')
   const user = session.user as { role?: string; tenantSlug?: string | null; professionalId?: string | null }
   const role = user.role
   const roleHome = getRoleHome(role, user.tenantSlug) ?? '/login'
-  if (!['PROFESSIONAL', 'ADMIN'].includes(role ?? '') || user.tenantSlug !== slug) redirect(roleHome)
-  const prisma = getDbForSlug(slug)
+  if (!['PROFESSIONAL', 'ADMIN', 'SUPER_ADMIN'].includes(role ?? '')) redirect(roleHome)
+  if (role !== 'SUPER_ADMIN' && user.tenantSlug !== slug) redirect(roleHome)
 
+  const prisma = getDbForSlug(slug)
   const tenant = await prisma.tenant.findUnique({
     where: { slug },
+    select: { id: true, name: true, active: true, expiresAt: true },
   })
-  if (!tenant) redirect('/login')
+  if (!tenant || !tenant.active) redirect('/login')
+  if (isDemoSlug(slug) && (!tenant.expiresAt || tenant.expiresAt <= new Date())) redirect('/login')
 
   const proId = role === 'PROFESSIONAL'
     ? user.professionalId
@@ -53,7 +57,7 @@ export default async function ProPage({
     return (
       <div className="p-8 text-center">
         <p className="text-muted-foreground">
-          {role === 'ADMIN'
+          {role === 'ADMIN' || role === 'SUPER_ADMIN'
             ? 'Nenhum profissional cadastrado neste estabelecimento para exibir o painel.'
             : 'Sua conta ainda não está vinculada a um profissional neste estabelecimento.'}
         </p>
@@ -61,9 +65,13 @@ export default async function ProPage({
     )
   }
 
-  const currentPro = await prisma.professional.findUnique({
+  const currentPro = await prisma.professional.findFirst({
     where: { id: proId, tenantId: tenant.id },
-    include: { user: true },
+    select: {
+      id: true,
+      specialties: true,
+      user: { select: { name: true, email: true } },
+    },
   })
   if (!currentPro) {
     return (
@@ -73,40 +81,39 @@ export default async function ProPage({
     )
   }
 
-  const now = new Date()
-  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate())
-  const todayEnd = new Date(todayStart)
-  todayEnd.setDate(todayEnd.getDate() + 1)
-
-  const weekStart = new Date(todayStart)
-  weekStart.setDate(weekStart.getDate() - weekStart.getDay())
-
-  // Busca dados RESTRITOS exclusivamente a este profissional
   const [appointments, services, schedules, blocks, clients, coupons, messages] = await Promise.all([
     prisma.appointment.findMany({
       where: { professionalId: proId, tenantId: tenant.id },
-      include: {
-        service: true,
+      select: {
+        id: true,
+        clientId: true,
+        date: true,
+        startTime: true,
+        endTime: true,
+        status: true,
+        notes: true,
+        service: { select: { name: true, duration: true, price: true } },
         coupon: { select: { code: true } },
         client: { select: { name: true, phone: true, email: true } },
-        tenant: { select: { name: true } },
       },
       orderBy: { date: 'desc' },
       take: 200,
     }),
     prisma.service.findMany({
       where: { professionalId: proId, tenantId: tenant.id },
+      select: { id: true, name: true, description: true, duration: true, price: true, active: true },
       orderBy: { createdAt: 'desc' },
     }),
     prisma.schedule.findMany({
       where: { professionalId: proId, tenantId: tenant.id },
+      select: { id: true, dayOfWeek: true, startTime: true, endTime: true },
       orderBy: { dayOfWeek: 'asc' },
     }),
     prisma.scheduleBlock.findMany({
       where: { professionalId: proId, tenantId: tenant.id },
+      select: { id: true, startDate: true, endDate: true, reason: true },
       orderBy: { startDate: 'desc' },
     }),
-    // Clientes que estão vinculados diretamente a este profissional ou que já agendaram com ele
     prisma.user.findMany({
       where: {
         tenantId: tenant.id,
@@ -116,12 +123,42 @@ export default async function ProPage({
           { appointments: { some: { professionalId: proId } } },
         ],
       },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        phone: true,
+        createdAt: true,
+        primaryProId: true,
+      },
       orderBy: { name: 'asc' },
     }),
-    prisma.coupon.findMany({ where: { professionalId: proId, tenantId: tenant.id }, orderBy: { createdAt: 'desc' } }),
+    prisma.coupon.findMany({
+      where: { professionalId: proId, tenantId: tenant.id },
+      select: {
+        id: true,
+        code: true,
+        type: true,
+        value: true,
+        validUntil: true,
+        maxUses: true,
+        usedCount: true,
+        active: true,
+        singleUsePerClient: true,
+      },
+      orderBy: { createdAt: 'desc' },
+    }),
     prisma.professionalMessageTemplate.findMany({
       where: { professionalId: proId, tenantId: tenant.id },
-      include: { professional: { select: { user: { select: { name: true } } } } },
+      select: {
+        id: true,
+        name: true,
+        content: true,
+        professionalId: true,
+        createdAt: true,
+        updatedAt: true,
+        professional: { select: { user: { select: { name: true } } } },
+      },
       orderBy: { updatedAt: 'desc' },
     }),
   ])

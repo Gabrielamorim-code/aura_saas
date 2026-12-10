@@ -3,11 +3,21 @@ import { NextResponse } from 'next/server'
 import bcrypt from 'bcryptjs'
 import { getDbForSlug } from '@/lib/db'
 import { seedDemoTenant } from '@/lib/demo-seed'
+import { handleApiError } from '@/lib/security/error-handler'
+import { checkRateLimit, RATE_LIMIT_RULES, rateLimitExceededResponse } from '@/lib/security/rate-limit'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 30
 
-export async function POST() {
+export async function POST(request: Request) {
+  const rate = checkRateLimit(request, RATE_LIMIT_RULES.DEMO_START)
+  if (!rate.allowed) {
+    return rateLimitExceededResponse(
+      rate,
+      'Muitas sessões de demonstração iniciadas em sequência. Aguarde alguns minutos.',
+    )
+  }
+
   try {
     const slug = `demo-${randomUUID().replace(/-/g, '')}`
     const password = `${randomUUID()}${randomUUID()}`
@@ -38,15 +48,6 @@ export async function POST() {
       redirectUrl: `/${slug}/admin`,
     })
   } catch (error) {
-    console.error('Demo environment creation failed:', error)
-    return NextResponse.json(
-      {
-        error: 'Não foi possível criar o ambiente de demonstração.',
-        details: error instanceof Error
-          ? error.message.replace(/postgres(?:ql)?:\/\/[^\s"'`]+/gi, '[database URL]').slice(0, 500)
-          : 'Erro inesperado ao criar o ambiente demo.',
-      },
-      { status: 500 },
-    )
+    return handleApiError('demo/start', error, 'Não foi possível criar o ambiente de demonstração.')
   }
 }

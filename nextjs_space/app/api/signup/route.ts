@@ -1,41 +1,124 @@
 export const dynamic = 'force-dynamic'
+
 import { NextResponse } from 'next/server'
-import { getDbForInviteToken, isDemoSlug, prisma } from '@/lib/db'
 import bcrypt from 'bcryptjs'
+import { getDbForInviteToken, isDemoSlug, prisma } from '@/lib/db'
+import { handleApiError } from '@/lib/security/error-handler'
+import { checkRateLimit, RATE_LIMIT_RULES, rateLimitExceededResponse } from '@/lib/security/rate-limit'
+import {
+  isValidDateOnly,
+  isValidEmail,
+  isValidPassword,
+  normalizeEmail,
+  parseStrictJsonBody,
+  validateStringField,
+} from '@/lib/security/validators'
 
 export async function POST(request: Request) {
-  try {
-    const data = await request.json()
-    const { name, email, password, phone, birthday, tenantId, inviteToken } = data ?? {}
+  const rate = checkRateLimit(request, RATE_LIMIT_RULES.SIGNUP)
+  if (!rate.allowed) {
+    return rateLimitExceededResponse(
+      rate,
+      'Muitas tentativas de cadastro. Aguarde alguns minutos e tente novamente.',
+    )
+  }
 
-    if (!name || !email || !password) {
-      return NextResponse.json({ error: 'Nome, email e senha são obrigatórios' }, { status: 400 })
+  try {
+    const parsed = await parseStrictJsonBody(request, [
+      'name',
+      'email',
+      'password',
+      'phone',
+      'birthday',
+      'inviteToken',
+    ])
+    if (!parsed.ok) {
+      return NextResponse.json({ error: parsed.error }, { status: 400 })
     }
 
-    const normalizedEmail = String(email).trim().toLowerCase()
-    const database = inviteToken ? await getDbForInviteToken(inviteToken) : prisma
-    if (!database) return NextResponse.json({ error: 'Link de convite inválido' }, { status: 400 })
-    const existing = await database.user.findUnique({ where: { email: normalizedEmail } })
-    if (existing) return NextResponse.json({ error: 'Este email já está cadastrado' }, { status: 400 })
-    let resolvedTenantId = tenantId ?? null
+    const { name, email, password, phone, birthday, inviteToken } = parsed.data
 
-    // If invite token, resolve tenant
-    if (inviteToken) {
+    const nameResult = validateStringField(name, { required: true, minLength: 2, maxLength: 120 })
+    if (!nameResult.ok || !nameResult.value) {
+      return NextResponse.json({ error: 'Informe um nome válido (entre 2 e 120 caracteres).' }, { status: 400 })
+    }
+    if (!isValidEmail(email)) {
+      return NextResponse.json({ error: 'Informe um e-mail válido.' }, { status: 400 })
+    }
+    if (!isValidPassword(password)) {
+      return NextResponse.json({ error: 'A senha deve ter entre 6 e 128 caracteres.' }, { status: 400 })
+    }
+
+    const phoneResult = validateStringField(phone, { required: false, maxLength: 30 })
+    if (!phoneResult.ok) {
+      return NextResponse.json({ error: 'Telefone inválido.' }, { status: 400 })
+    }
+
+    let parsedBirthday: Date | null = null
+    if (birthday !== undefined && birthday !== null && birthday !== '') {
+      if (!isValidDateOnly(birthday)) {
+        return NextResponse.json({ error: 'Data de nascimento inválida.' }, { status: 400 })
+      }
+      parsedBirthday = new Date(`${birthday}T00:00:00.000Z`)
+      if (parsedBirthday > new Date()) {
+        return NextResponse.json({ error: 'Data de nascimento não pode ser futura.' }, { status: 400 })
+      }
+    }
+
+    const tokenResult = validateStringField(inviteToken, { required: false, maxLength: 128 })
+    if (!tokenResult.ok) {
+      return NextResponse.json({ error: 'Link de convite inválido' }, { status: 400 })
+    }
+    const cleanToken = tokenResult.value
+
+    const normalizedEmail = normalizeEmail(email)
+    const database = cleanToken ? await getDbForInviteToken(cleanToken) : prisma
+    if (!database) {
+      return NextResponse.json({ error: 'Link de convite inválido' }, { status: 400 })
+    }
+
+    const existing = await database.user.findUnique({
+      where: { email: normalizedEmail },
+      select: { id: true },
+    })
+    if (existing) {
+      return NextResponse.json({ error: 'Este email já está cadastrado' }, { status: 400 })
+    }
+
+    let resolvedTenantId: string | null = null
+    if (cleanToken) {
       const invite = await database.inviteLink.findUnique({
-        where: { token: inviteToken },
-        include: { tenant: { select: { slug: true, expiresAt: true } } },
+        where: { token: cleanToken },
+        select: {
+          tenantId: true,
+          expiresAt: true,
+          tenant: {
+            select: {
+              slug: true,
+              active: true,
+              expiresAt: true,
+            },
+          },
+        },
       })
-      if (!invite) {
+
+      if (!invite || !invite.tenant.active) {
         return NextResponse.json({ error: 'Link de convite inválido' }, { status: 400 })
       }
       if (invite.expiresAt && invite.expiresAt < new Date()) {
         return NextResponse.json({ error: 'Link de convite expirado' }, { status: 400 })
       }
-      if (isDemoSlug(invite.tenant.slug) && invite.tenant.expiresAt && invite.tenant.expiresAt <= new Date()) {
+      if (
+        isDemoSlug(invite.tenant.slug) &&
+        (!invite.tenant.expiresAt || invite.tenant.expiresAt <= new Date())
+      ) {
         return NextResponse.json({ error: 'Esta demonstração expirou' }, { status: 410 })
       }
       if (isDemoSlug(invite.tenant.slug)) {
-        const existingPublicUser = await prisma.user.findUnique({ where: { email: normalizedEmail } })
+        const existingPublicUser = await prisma.user.findUnique({
+          where: { email: normalizedEmail },
+          select: { id: true },
+        })
         if (existingPublicUser) {
           return NextResponse.json({ error: 'Este email já está cadastrado' }, { status: 400 })
         }
@@ -44,22 +127,25 @@ export async function POST(request: Request) {
     }
 
     const passwordHash = await bcrypt.hash(password, 12)
-
     const user = await database.user.create({
       data: {
-        name,
+        name: nameResult.value,
         email: normalizedEmail,
         passwordHash,
-        phone: phone ?? null,
-        birthday: birthday ? new Date(birthday) : null,
+        phone: phoneResult.value,
+        birthday: parsedBirthday,
         role: 'CLIENT',
         tenantId: resolvedTenantId,
       },
+      select: {
+        id: true,
+        email: true,
+        name: true,
+      },
     })
 
-    return NextResponse.json({ id: user.id, email: user.email, name: user.name })
-  } catch (error: any) {
-    console.error('Signup error:', error)
-    return NextResponse.json({ error: 'Erro ao criar conta' }, { status: 500 })
+    return NextResponse.json(user, { status: 201 })
+  } catch (error) {
+    return handleApiError('signup', error, 'Erro ao criar conta')
   }
 }

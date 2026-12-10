@@ -281,9 +281,9 @@ function canvasToDataUrl(canvas: HTMLCanvasElement, type: string, quality?: numb
 }
 
 export async function processLogoFile(file: File): Promise<ProcessedLogo> {
-  const supportedTypes = ['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml']
+  const supportedTypes = ['image/png', 'image/jpeg', 'image/webp']
   if (!supportedTypes.includes(file.type)) {
-    throw new Error('Selecione uma imagem PNG, JPG, WEBP ou SVG.')
+    throw new Error('Selecione uma imagem PNG, JPG ou WEBP.')
   }
   if (file.size > 10 * 1024 * 1024) {
     throw new Error('A imagem deve ter no máximo 10 MB.')
@@ -303,7 +303,19 @@ export async function processLogoFile(file: File): Promise<ProcessedLogo> {
     if (!context) throw new Error('Seu navegador não conseguiu processar a imagem.')
     context.drawImage(image, 0, 0, width, height)
     const palette = createPalette(context.getImageData(0, 0, width, height).data)
-    return { dataUrl: await canvasToDataUrl(canvas, 'image/png'), palette }
+
+    let dataUrl = await canvasToDataUrl(canvas, 'image/png')
+    if (dataUrl.length > 820_000) {
+      dataUrl = await canvasToDataUrl(canvas, 'image/webp', 0.9)
+    }
+    if (dataUrl.length > 820_000) {
+      dataUrl = await canvasToDataUrl(canvas, 'image/webp', 0.75)
+    }
+    if (dataUrl.length > 850_000) {
+      throw new Error('A imagem otimizada excede o limite de 600 KB. Escolha uma imagem menor.')
+    }
+
+    return { dataUrl, palette }
   } finally {
     URL.revokeObjectURL(source)
   }

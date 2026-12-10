@@ -1,4 +1,7 @@
 import { PrismaClient } from '@prisma/client'
+import { assertSecurityEnvOnStartup } from '@/lib/security/env'
+
+assertSecurityEnvOnStartup()
 
 const globalForPrisma = globalThis as unknown as {
   prisma: PrismaClient | undefined
