@@ -11,6 +11,41 @@ import {
   validateStringField,
 } from '@/lib/security/validators'
 
+export async function GET(_request: Request, { params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = await params
+  const access = await requireAdminAccess(slug)
+  if (!access.ok) return access.response
+
+  try {
+    const tenant = await access.prisma.tenant.findFirst({
+      where: { id: access.tenant.id, slug },
+      select: {
+        name: true,
+        phone: true,
+        address: true,
+        inactivityDays: true,
+        limitSlotsPerPeriod: true,
+        maxSlotsPerPeriod: true,
+        logo: true,
+        themeMode: true,
+        brandPrimary: true,
+        brandSecondary: true,
+        brandBackground: true,
+      },
+    })
+    if (!tenant) {
+      return NextResponse.json({ error: 'Estabelecimento não encontrado.' }, { status: 404 })
+    }
+    return NextResponse.json(tenant)
+  } catch (error) {
+    return handleApiError(
+      'tenant/settings/get',
+      error,
+      'Não foi possível carregar as configurações do salão.',
+    )
+  }
+}
+
 export async function PATCH(request: Request, { params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params
   const access = await requireAdminAccess(slug)

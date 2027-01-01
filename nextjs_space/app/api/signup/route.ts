@@ -1,4 +1,5 @@
 export const dynamic = 'force-dynamic'
+export const runtime = 'nodejs'
 
 import { NextResponse } from 'next/server'
 import bcrypt from 'bcryptjs'
@@ -175,13 +176,28 @@ export async function POST(request: Request) {
       },
     })
 
-    await sendLeadSignupNotification({
-      name: lead.name,
-      email: lead.email,
-      document: normalizedDoc,
-      phone: phoneResult.value,
-      createdAt: lead.createdAt,
-    })
+    try {
+      await sendLeadSignupNotification({
+        name: lead.name,
+        email: lead.email,
+        document: normalizedDoc,
+        phone: phoneResult.value,
+        createdAt: lead.createdAt,
+      })
+    } catch (mailError) {
+      const error = mailError && typeof mailError === 'object' ? mailError as {
+        code?: unknown
+        stack?: unknown
+      } : {}
+      const code = typeof error.code === 'string' ? error.code : 'MAIL_NOTIFICATION_FAILED'
+      const location = typeof error.stack === 'string'
+        ? error.stack.split('\n').find((line) => line.includes('mailer.ts'))?.trim()
+        : undefined
+      console.error('[signup] lead saved; notification failed', {
+        code,
+        location: location ?? 'lib/security/mailer.ts',
+      })
+    }
 
     return NextResponse.json(
       {
