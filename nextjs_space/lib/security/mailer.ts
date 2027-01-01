@@ -15,6 +15,13 @@ interface MailError extends Error {
   smtpLine?: string
 }
 
+interface SmtpConfig {
+  host: string
+  port: number
+  user: string
+  pass: string
+}
+
 class SmtpSession {
   private buffer = ''
   private lines: string[] = []
@@ -68,7 +75,7 @@ class SmtpSession {
 
   write(value: string): Promise<void> {
     return new Promise((resolve, reject) => {
-      this.socket.write(value, (error) => error ? reject(error) : resolve())
+      this.socket.write(value, (error) => (error ? reject(error) : resolve()))
     })
   }
 
@@ -96,8 +103,16 @@ class SmtpSession {
     this.responses.length = 0
     this.bind()
     await new Promise<void>((resolve, reject) => {
-      securedSocket.once('secureConnect', resolve)
-      securedSocket.once('error', reject)
+      const onSecure = () => {
+        securedSocket.removeListener('error', onError)
+        resolve()
+      }
+      const onError = (error: Error) => {
+        securedSocket.removeListener('secureConnect', onSecure)
+        reject(error)
+      }
+      securedSocket.once('secureConnect', onSecure)
+      securedSocket.once('error', onError)
     })
   }
 
@@ -166,7 +181,7 @@ function createNotificationText(input: LeadSignupNotification): string {
     `E-mail: ${input.email}`,
     `Documento: ${input.document}`,
     `WhatsApp: ${input.phone}`,
-    `Recebido em: ${input.createdAt.toISOString()}`,
+    `Recebido em: ${input.createdAt.toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}`,
   ].join('\n')
 }
 
@@ -191,7 +206,10 @@ async function sendWithResend(
     signal: AbortSignal.timeout(10_000),
   })
   if (!response.ok) {
-    const error = new Error('Resend rejected the notification') as MailError
+    const details = await response.text().catch(() => '')
+    const error = new Error(
+      `Resend rejected the notification${details ? `: ${details.slice(0, 300)}` : ''}`,
+    ) as MailError
     error.code = `RESEND_HTTP_${response.status}`
     throw error
   }
@@ -203,39 +221,39 @@ function openSmtpSocket(host: string, port: number, secure: boolean): Promise<ne
       ? tls.connect({ host, port, servername: host })
       : net.connect({ host, port })
     const readyEvent = secure ? 'secureConnect' : 'connect'
-    const onError = (error: Error) => {
+    const onTimeout = () => {
+      const error = new Error('SMTP connection timed out') as MailError
+      error.code = 'SMTP_TIMEOUT'
+      socket.removeListener('error', onError)
       socket.removeListener(readyEvent, onReady)
+      socket.destroy(error)
+      reject(error)
+    }
+    const onError = (error: Error) => {
+      socket.setTimeout(0)
+      socket.removeListener(readyEvent, onReady)
+      socket.removeListener('timeout', onTimeout)
       reject(error)
     }
     const onReady = () => {
+      socket.setTimeout(0)
       socket.removeListener('error', onError)
+      socket.removeListener('timeout', onTimeout)
       resolve(socket)
     }
     socket.once('error', onError)
     socket.once(readyEvent, onReady)
-    socket.setTimeout(20_000, () => {
-      const error = new Error('SMTP connection timed out') as MailError
-      error.code = 'SMTP_TIMEOUT'
-      socket.destroy(error)
-    })
+    socket.setTimeout(20_000, onTimeout)
   })
 }
 
 async function sendWithSmtp(
+  config: SmtpConfig,
   from: string,
   to: string,
   input: LeadSignupNotification,
 ): Promise<void> {
-  const host = process.env.SMTP_HOST?.trim()
-  const port = Number(process.env.SMTP_PORT || 587)
-  const user = process.env.SMTP_USER?.trim()
-  const pass = (process.env.SMTP_PASS ?? '').replace(/\s+/g, '')
-  if (!host || !Number.isInteger(port) || port < 1 || port > 65535 || !user || !pass) {
-    const error = new Error('SMTP configuration is incomplete') as MailError
-    error.code = 'SMTP_CONFIG_MISSING'
-    throw error
-  }
-
+  const { host, port, user, pass } = config
   const secure = port === 465
   const socket = await openSmtpSocket(host, port, secure)
   const session = new SmtpSession(socket)
@@ -273,7 +291,7 @@ async function sendWithSmtp(
     await session.command(`RCPT TO:<${toAddress}>`, [250, 251])
     await session.command('DATA', [354])
 
-    const body = createNotificationText(input).replace(/\r?\n/g, '\r\n').replace(/^\./gm, '..')
+    const body = createNotificationText(input).replace(/\r?\n/g, '\r\n')
     const message = [
       `From: ${fromAddress}`,
       `To: ${toAddress}`,
@@ -302,35 +320,62 @@ async function sendWithSmtp(
   }
 }
 
+function getSmtpConfig(): SmtpConfig | null {
+  const host = process.env.SMTP_HOST?.trim()
+  const port = Number(process.env.SMTP_PORT || 465)
+  const user = process.env.SMTP_USER?.trim()
+  const pass = (process.env.SMTP_PASS ?? '').replace(/\s+/g, '')
+  if (!host || !Number.isInteger(port) || port < 1 || port > 65535 || !user || !pass) {
+    return null
+  }
+  return { host, port, user, pass }
+}
+
 export async function sendLeadSignupNotification(input: LeadSignupNotification): Promise<void> {
   const to = process.env.NOTIFICATION_EMAIL?.trim() || process.env.LEAD_SIGNUP_TO?.trim()
-  const from = process.env.RESEND_FROM_EMAIL?.trim()
-    || process.env.SMTP_FROM?.trim()
-    || process.env.MAIL_FROM?.trim()
-  if (!to || !from) {
-    const error = new Error('Mail recipient or sender is not configured') as MailError
+  if (!to) {
+    const error = new Error('Mail recipient is not configured') as MailError
     error.code = 'MAIL_CONFIG_MISSING'
     logMailFailure('mail', error)
     throw error
   }
 
-  const safeFrom = sanitizedEmailHeader(from)
   const safeTo = sanitizedEmailHeader(to)
   const resendApiKey = process.env.RESEND_API_KEY?.trim()
+  const smtpConfig = getSmtpConfig()
+
   if (resendApiKey) {
+    const resendFrom = sanitizedEmailHeader(
+      process.env.RESEND_FROM_EMAIL?.trim()
+        || process.env.MAIL_FROM?.trim()
+        || 'Aura SaaS <onboarding@resend.dev>',
+    )
     try {
-      await sendWithResend(resendApiKey, safeFrom, safeTo, input)
+      await sendWithResend(resendApiKey, resendFrom, safeTo, input)
       return
     } catch (error) {
       logMailFailure('resend', error)
+      if (!smtpConfig) throw error
     }
   }
 
+  if (!smtpConfig) {
+    const error = new Error('SMTP configuration is incomplete') as MailError
+    error.code = 'SMTP_CONFIG_MISSING'
+    logMailFailure('smtp', error)
+    throw error
+  }
+
+  const smtpFrom = sanitizedEmailHeader(
+    process.env.SMTP_FROM?.trim()
+      || process.env.MAIL_FROM?.trim()
+      || smtpConfig.user,
+  )
+
   try {
-    await sendWithSmtp(safeFrom, safeTo, input)
+    await sendWithSmtp(smtpConfig, smtpFrom, safeTo, input)
   } catch (error) {
-    const smtpPass = (process.env.SMTP_PASS ?? '').replace(/\s+/g, '')
-    logMailFailure('smtp', error, smtpPass)
+    logMailFailure('smtp', error, smtpConfig.pass)
     throw error
   }
 }
