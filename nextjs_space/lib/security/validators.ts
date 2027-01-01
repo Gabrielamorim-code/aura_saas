@@ -169,6 +169,9 @@ export async function parseStrictJsonBody(
 
   return { ok: true, data: record }
 }
+
+export { isValidCnpj, isValidCpfOrCnpj, normalizeDocument } from '@/lib/cpf'
+
 export function validateSlotsPerPeriodConfig(
   limitSlotsPerPeriod: unknown,
   maxSlotsPerPeriod: unknown,

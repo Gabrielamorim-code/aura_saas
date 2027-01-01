@@ -66,6 +66,7 @@ model User {
   name          String
   email         String    @unique
   passwordHash  String
+  document      String?
   phone         String?
   birthday      DateTime?
   avatar        String?
@@ -285,4 +286,18 @@ model DemoLead {
   updatedAt  DateTime @updatedAt
 
   @@index([tenantSlug])
+}
+
+model LeadSignup {
+  id        String   @id @default(cuid())
+  name      String
+  email     String
+  document  String
+  phone     String
+  status    String   @default("PENDING")
+  createdAt DateTime @default(now())
+
+  @@index([email])
+  @@index([status])
+  @@index([createdAt])
 }
