@@ -564,7 +564,9 @@ export function ProDashboard({
             <InviteLinkDialog
               slug={slug}
               title="Gerar Link de Convite"
-              coupons={coupons.filter((coupon) => coupon.active && (!coupon.validUntil || new Date(coupon.validUntil) >= new Date()) && (coupon.maxUses === null || coupon.usedCount < coupon.maxUses))}
+              coupons={coupons
+                .filter((coupon) => coupon.active && (!coupon.validUntil || new Date(coupon.validUntil) >= new Date()) && (coupon.maxUses === null || coupon.usedCount < coupon.maxUses))
+                .map((coupon) => ({ ...coupon, professionalId: proId }))}
             />
             <Button size="sm" variant="outline" className="gap-1.5 flex-1 sm:flex-initial text-xs sm:text-sm" onClick={() => setShowBlockForm(true)}>
               <Ban className="h-4 w-4 text-destructive shrink-0" /> Bloquear Horário
