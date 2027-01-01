@@ -28,6 +28,12 @@ enum CouponType {
   FIXED
 }
 
+enum DispatchStatus {
+  PENDING
+  SENT
+  FAILED
+}
+
 model Tenant {
   id              String          @id @default(cuid())
   slug            String          @unique
@@ -57,6 +63,7 @@ model Tenant {
   inviteLinks     InviteLink[]
   messageTemplates MessageTemplate[]
   professionalMessageTemplates ProfessionalMessageTemplate[]
+  messageDispatchLogs MessageDispatchLog[]
 
   @@index([slug])
 }
@@ -182,6 +189,7 @@ model Appointment {
   createdAt       DateTime          @default(now())
   updatedAt       DateTime          @updatedAt
   clientRecord    ClientRecord?
+  messageDispatchLogs MessageDispatchLog[]
 
   @@index([clientId])
   @@index([professionalId])
@@ -286,6 +294,26 @@ model DemoLead {
   updatedAt  DateTime @updatedAt
 
   @@index([tenantSlug])
+}
+
+model MessageDispatchLog {
+  id              String         @id @default(cuid())
+  tenantId        String
+  tenant          Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  appointmentId   String
+  appointment     Appointment    @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  recipientName   String
+  recipientPhone  String
+  renderedContent String
+  status          DispatchStatus @default(PENDING)
+  scheduledAt     DateTime
+  sentAt          DateTime?
+  createdAt       DateTime       @default(now())
+
+  @@index([tenantId])
+  @@index([appointmentId])
+  @@index([status])
+  @@index([scheduledAt])
 }
 
 model LeadSignup {
