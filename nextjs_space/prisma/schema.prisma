@@ -28,12 +28,6 @@ enum CouponType {
   FIXED
 }
 
-enum DispatchStatus {
-  PENDING
-  SENT
-  FAILED
-}
-
 model Tenant {
   id              String          @id @default(cuid())
   slug            String          @unique
@@ -300,19 +294,18 @@ model MessageDispatchLog {
   id              String         @id @default(cuid())
   tenantId        String
   tenant          Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  appointmentId   String
-  appointment     Appointment    @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  appointmentId   String?
+  appointment     Appointment?   @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
   recipientName   String
   recipientPhone  String
   renderedContent String
-  status          DispatchStatus @default(PENDING)
+  status          String         @default("PENDING")
   scheduledAt     DateTime
   sentAt          DateTime?
   createdAt       DateTime       @default(now())
 
-  @@index([tenantId])
+  @@index([tenantId, status])
   @@index([appointmentId])
-  @@index([status])
   @@index([scheduledAt])
 }
 
