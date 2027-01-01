@@ -1,12 +1,7 @@
-export interface DispatchAppointment {
-  id: string
-  date: Date
-  startTime: string
-  client: { name: string; phone: string | null }
-  professional: { user: { name: string } }
-  service: { name: string }
-  tenant: { name: string }
-}
+import {
+  isSafeGatewayUrl,
+  normalizeWhatsAppPhone,
+} from '@/lib/security/validators'
 
 export interface DispatchQueueItem {
   appointmentId: string
@@ -16,96 +11,117 @@ export interface DispatchQueueItem {
   scheduledAt: Date
 }
 
-function formatDate(date: Date): string {
-  return new Intl.DateTimeFormat('pt-BR', {
-    timeZone: 'UTC',
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-  }).format(date)
+export interface WhatsAppTenantConfig {
+  provider: 'MANUAL' | 'EVOLUTION' | 'ZAPI'
+  gatewayUrl?: string | null
+  gatewayToken?: string | null
+  instanceName?: string | null
 }
+
+export type GatewaySendResult =
+  | { sent: true; mode: 'gateway'; whatsappLink: string }
+  | { sent: false; mode: 'manual'; whatsappLink: string }
+  | { sent: false; mode: 'failed'; whatsappLink: string; error: string }
 
 export function renderTemplate(
   template: string,
-  values: {
-    cliente: string
-    profissional: string
-    servico: string
-    data: string
-    horario: string
-    salao: string
+  vars: {
+    cliente?: string
+    profissional?: string
+    servico?: string
+    data?: string
+    horario?: string
   },
 ): string {
-  return template.replace(/\{\{?([^{}]+)\}\}?/g, (placeholder, rawKey: string) => {
-    const key = rawKey.trim().toLowerCase()
-    return Object.prototype.hasOwnProperty.call(values, key)
-      ? values[key as keyof typeof values]
-      : placeholder
+  return template
+    .replaceAll('{cliente}', vars.cliente ?? '')
+    .replaceAll('{profissional}', vars.profissional ?? '')
+    .replaceAll('{servico}', vars.servico ?? '')
+    .replaceAll('{data}', vars.data ?? '')
+    .replaceAll('{horario}', vars.horario ?? '')
+}
+
+export function buildDispatchQueue(items: Array<{
+  appointmentId: string
+  recipientName: string
+  recipientPhone: string
+  renderedContent: string
+}>): DispatchQueueItem[] {
+  let cursor = Date.now()
+  return items.map((item) => {
+    cursor += (30 + Math.floor(Math.random() * 61)) * 1000
+    return { ...item, scheduledAt: new Date(cursor) }
   })
 }
 
-export function buildDispatchQueue(
-  appointments: DispatchAppointment[],
-  template: string,
-  scheduledAt = new Date(),
-): DispatchQueueItem[] {
-  let nextScheduledAt = scheduledAt.getTime()
-  return appointments.map((appointment) => {
-    nextScheduledAt += (30 + Math.floor(Math.random() * 61)) * 1000
-    return {
-      appointmentId: appointment.id,
-      recipientName: appointment.client.name,
-      recipientPhone: appointment.client.phone ?? '',
-      renderedContent: renderTemplate(template, {
-        cliente: appointment.client.name,
-        profissional: appointment.professional.user.name,
-        servico: appointment.service.name,
-        data: formatDate(appointment.date),
-        horario: appointment.startTime,
-        salao: appointment.tenant.name,
-      }),
-      scheduledAt: new Date(nextScheduledAt),
-    }
-  })
+export function buildWhatsAppLink(phone: string, message: string): string {
+  const normalized = normalizeWhatsAppPhone(phone) ?? ''
+  return `https://wa.me/${normalized}?text=${encodeURIComponent(message)}`
 }
 
-function toWhatsAppPhone(phone: string): string {
-  const digits = phone.replace(/\D/g, '')
-  return digits.length === 10 || digits.length === 11 ? `55${digits}` : digits
-}
+export async function sendViaGateway(
+  phone: string,
+  message: string,
+  tenantConfig?: WhatsAppTenantConfig,
+): Promise<GatewaySendResult> {
+  const normalized = normalizeWhatsAppPhone(phone)
+  const whatsappLink = buildWhatsAppLink(normalized ?? '', message)
+  if (!normalized) {
+    return { sent: false, mode: 'failed', whatsappLink, error: 'Telefone inválido.' }
+  }
 
-function manualWhatsAppUrl(phone: string, content: string): string | null {
-  const normalizedPhone = toWhatsAppPhone(phone)
-  if (normalizedPhone.length < 10 || normalizedPhone.length > 15) return null
-  return `https://wa.me/${normalizedPhone}?text=${encodeURIComponent(content)}`
-}
+  const provider = tenantConfig?.provider ?? 'MANUAL'
+  if (provider === 'MANUAL') {
+    return { sent: false, mode: 'manual', whatsappLink }
+  }
 
-export type GatewayResult =
-  | { status: 'SENT' }
-  | { status: 'PENDING'; manualUrl: string }
-  | { status: 'FAILED' }
-
-export async function sendViaGateway(phone: string, content: string): Promise<GatewayResult> {
-  const manualUrl = manualWhatsAppUrl(phone, content)
-  if (!manualUrl) return { status: 'FAILED' }
-
-  const gatewayUrl = process.env.WHATSAPP_GATEWAY_URL?.trim()
-  if (!gatewayUrl) return { status: 'PENDING', manualUrl }
+  const gatewayUrl =
+    tenantConfig?.gatewayUrl?.trim() || process.env.WHATSAPP_GATEWAY_URL?.trim()
+  const gatewayToken =
+    tenantConfig?.gatewayToken?.trim() || process.env.WHATSAPP_GATEWAY_TOKEN?.trim()
+  if (!gatewayUrl || !gatewayToken || !isSafeGatewayUrl(gatewayUrl)) {
+    return { sent: false, mode: 'manual', whatsappLink }
+  }
 
   try {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${gatewayToken}`,
+      apikey: gatewayToken,
+    }
+    const body = provider === 'EVOLUTION'
+      ? {
+          number: normalized,
+          text: message,
+          instanceName: tenantConfig?.instanceName ?? undefined,
+        }
+      : {
+          phone: normalized,
+          phoneNumber: normalized,
+          message,
+        }
+
     const response = await fetch(gatewayUrl, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(process.env.WHATSAPP_GATEWAY_TOKEN
-          ? { Authorization: `Bearer ${process.env.WHATSAPP_GATEWAY_TOKEN}` }
-          : {}),
-      },
-      body: JSON.stringify({ phone: toWhatsAppPhone(phone), message: content }),
+      headers,
+      body: JSON.stringify(body),
       signal: AbortSignal.timeout(10_000),
     })
-    return response.ok ? { status: 'SENT' } : { status: 'PENDING', manualUrl }
-  } catch {
-    return { status: 'PENDING', manualUrl }
+    if (!response.ok) {
+      return {
+        sent: false,
+        mode: 'failed',
+        whatsappLink,
+        error: `Gateway HTTP ${response.status}`,
+      }
+    }
+    return { sent: true, mode: 'gateway', whatsappLink }
+  } catch (error) {
+    return {
+      sent: false,
+      mode: 'failed',
+      whatsappLink,
+      error: error instanceof Error ? 'Falha de comunicação com o gateway.' : 'Falha no gateway.',
+    }
   }
 }
