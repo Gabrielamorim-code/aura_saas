@@ -33,6 +33,11 @@ model Tenant {
   slug            String          @unique
   name            String
   phone           String?
+  whatsappSenderNumber String?
+  whatsappProvider     String          @default("MANUAL")
+  whatsappInstanceName String?
+  whatsappGatewayUrl   String?
+  whatsappGatewayToken String?
   address         String?
   logo            String?
   themeMode       String          @default("DARK")
@@ -298,8 +303,10 @@ model MessageDispatchLog {
   appointment     Appointment?   @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
   recipientName   String
   recipientPhone  String
+  senderNumber    String?
   renderedContent String
   status          String         @default("PENDING")
+  errorMessage    String?
   scheduledAt     DateTime
   sentAt          DateTime?
   createdAt       DateTime       @default(now())

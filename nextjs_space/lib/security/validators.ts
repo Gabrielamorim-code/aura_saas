@@ -199,3 +199,55 @@ export function validateSlotsPerPeriodConfig(
     ...(maxSlotsPerPeriod !== undefined ? { maxSlotsPerPeriod } : {}),
   }
 }
+
+export function normalizeWhatsAppPhone(input: unknown): string | null {
+  if (typeof input !== 'string') return null
+  const digits = input.replace(/\D/g, '')
+  const normalized = digits.length === 10 || digits.length === 11 ? `55${digits}` : digits
+  if (!normalized || normalized.length < 10 || normalized.length > 15) return null
+  return normalized
+}
+
+export function isValidWhatsAppProvider(input: unknown): input is 'MANUAL' | 'EVOLUTION' | 'ZAPI' {
+  return input === 'MANUAL' || input === 'EVOLUTION' || input === 'ZAPI'
+}
+
+export function isSafeGatewayUrl(input: unknown): input is string {
+  if (typeof input !== 'string') return false
+  let url: URL
+  try {
+    url = new URL(input.trim())
+  } catch {
+    return false
+  }
+  if (url.protocol !== 'https:' || url.username || url.password) return false
+
+  const hostname = url.hostname.toLowerCase().replace(/^\[|\]$/g, '')
+  if (
+    hostname === 'localhost' ||
+    hostname === '::1' ||
+    hostname === '127.0.0.1' ||
+    hostname.endsWith('.localhost')
+  ) {
+    return false
+  }
+
+  const ipv4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(hostname)
+  if (ipv4) {
+    const octets = ipv4.slice(1).map(Number)
+    if (octets.some((octet) => octet > 255)) return false
+    const [a, b] = octets
+    if (
+      a === 10 ||
+      a === 127 ||
+      a === 0 ||
+      (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168)
+    ) {
+      return false
+    }
+  }
+
+  return true
+}

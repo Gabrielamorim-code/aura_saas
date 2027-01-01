@@ -44,6 +44,11 @@ import { InviteCoupon, InviteLinkDialog } from '@/components/invite-link-dialog'
 import { CouponsClient } from '../pro/coupons/coupons-client'
 import { MessagesClient } from '../pro/messages/messages-client'
 import { TenantBrand } from '@/components/tenant-brand'
+import {
+  WhatsAppDispatchTab,
+  type DispatchLogRow,
+  type WhatsAppConfig,
+} from '@/components/whatsapp-dispatch-tab'
 
 interface ProRow {
   id: string
@@ -145,6 +150,8 @@ export function TenantAdminDashboard({
   couponProfessionals,
   inviteCoupons,
   messages,
+  whatsappConfig,
+  dispatchLogs,
 }: {
   slug: string
   tenantName: string
@@ -163,8 +170,10 @@ export function TenantAdminDashboard({
   couponProfessionals: { id: string; name: string }[]
   inviteCoupons: InviteCoupon[]
   messages: ProfessionalMessageRow[]
+  whatsappConfig: WhatsAppConfig
+  dispatchLogs: DispatchLogRow[]
 }) {
-  const [activeTab, setActiveTab] = useState<'overview' | 'appts_today' | 'appts_week' | 'clients' | 'pros' | 'services' | 'schedules' | 'coupons' | 'messages' | 'new_booking'>('overview')
+  const [activeTab, setActiveTab] = useState<'overview' | 'appts_today' | 'appts_week' | 'clients' | 'pros' | 'services' | 'schedules' | 'coupons' | 'messages' | 'whatsapp' | 'new_booking'>('overview')
   const router = useRouter()
   // Filtros de busca
   const [apptSearch, setApptSearch] = useState('')
@@ -619,6 +628,13 @@ export function TenantAdminDashboard({
         >
           <MessageSquare className="h-4 w-4" /> Mensagens
         </Button>
+        <Button
+          variant={activeTab === 'whatsapp' ? 'secondary' : 'ghost'}
+          className="w-full justify-start gap-2"
+          onClick={() => setActiveTab('whatsapp')}
+        >
+          <MessageSquare className="h-4 w-4" /> WhatsApp
+        </Button>
         <Link href={`/${slug}/admin/settings`}>
           <Button variant="ghost" className="w-full justify-start gap-2">
             <Settings className="h-4 w-4" /> Dados do Salão
@@ -727,6 +743,7 @@ export function TenantAdminDashboard({
                 <SelectItem value="schedules">Horários</SelectItem>
                 <SelectItem value="coupons">Cupons</SelectItem>
                 <SelectItem value="messages">Mensagens</SelectItem>
+                <SelectItem value="whatsapp">WhatsApp</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -742,6 +759,7 @@ export function TenantAdminDashboard({
             <TabsTrigger className="shrink-0" value="schedules">Horários</TabsTrigger>
             <TabsTrigger className="shrink-0" value="coupons">Cupons</TabsTrigger>
             <TabsTrigger className="shrink-0" value="messages">Mensagens</TabsTrigger>
+            <TabsTrigger className="shrink-0" value="whatsapp">WhatsApp</TabsTrigger>
           </TabsList>
 
           {/* ABA 1: VISÃO GERAL + GRÁFICO DINÂMICO DE AGENDAMENTOS */}
@@ -1386,6 +1404,30 @@ export function TenantAdminDashboard({
               professionals={couponProfessionals}
               initialMessages={messages}
               embedded
+            />
+          </TabsContent>
+
+          <TabsContent value="whatsapp" className="pt-4">
+            <WhatsAppDispatchTab
+              slug={slug}
+              tenantPhone={tenantPhone}
+              appointments={appointments.map((appointment) => ({
+                id: appointment.id,
+                clientName: appointment.clientName,
+                clientPhone: appointment.clientPhone,
+                proName: appointment.proName,
+                serviceName: appointment.serviceName,
+                date: appointment.date,
+                startTime: appointment.startTime,
+              }))}
+              messages={messages.map((message) => ({
+                id: message.id,
+                name: message.name,
+                content: message.content,
+                professionalName: message.professionalName,
+              }))}
+              whatsappConfig={whatsappConfig}
+              dispatchLogs={dispatchLogs}
             />
           </TabsContent>
 

@@ -2,6 +2,7 @@ import { auth } from '@/auth'
 import { redirect } from 'next/navigation'
 import { getDbForSlug, isDemoSlug } from '@/lib/db'
 import { getRoleHome } from '@/lib/auth-redirect'
+import { buildWhatsAppLink } from '@/lib/whatsapp-dispatch'
 import { TenantAdminDashboard } from './dashboard'
 
 export default async function TenantAdminPage({ params }: { params: Promise<{ slug: string }> }) {
@@ -23,6 +24,11 @@ export default async function TenantAdminPage({ params }: { params: Promise<{ sl
       phone: true,
       address: true,
       inactivityDays: true,
+      whatsappSenderNumber: true,
+      whatsappProvider: true,
+      whatsappInstanceName: true,
+      whatsappGatewayUrl: true,
+      whatsappGatewayToken: true,
       active: true,
       expiresAt: true,
       services: {
@@ -75,7 +81,7 @@ export default async function TenantAdminPage({ params }: { params: Promise<{ sl
   const weekStart = new Date(todayStart)
   weekStart.setDate(weekStart.getDate() - weekStart.getDay())
 
-  const [todayApptsCount, weekApptsCount, totalClientsCount, professionals, clients, appointments, coupons, messages] =
+  const [todayApptsCount, weekApptsCount, totalClientsCount, professionals, clients, appointments, coupons, messages, dispatchLogs] =
     await Promise.all([
       prisma.appointment.count({
         where: { tenantId: tenant.id, date: { gte: todayStart, lt: todayEnd } },
@@ -153,6 +159,24 @@ export default async function TenantAdminPage({ params }: { params: Promise<{ sl
           professional: { select: { user: { select: { name: true } } } },
         },
         orderBy: { updatedAt: 'desc' },
+      }),
+      prisma.messageDispatchLog.findMany({
+        where: { tenantId: tenant.id },
+        orderBy: { createdAt: 'desc' },
+        take: 100,
+        select: {
+          id: true,
+          appointmentId: true,
+          senderNumber: true,
+          recipientName: true,
+          recipientPhone: true,
+          renderedContent: true,
+          status: true,
+          errorMessage: true,
+          scheduledAt: true,
+          sentAt: true,
+          createdAt: true,
+        },
       }),
     ])
 
@@ -253,6 +277,28 @@ export default async function TenantAdminPage({ params }: { params: Promise<{ sl
         professionalName: message.professional?.user?.name ?? 'Profissional',
         createdAt: message.createdAt.toISOString(),
         updatedAt: message.updatedAt.toISOString(),
+      }))}
+      whatsappConfig={{
+        senderNumber: tenant.whatsappSenderNumber,
+        provider: tenant.whatsappProvider as 'MANUAL' | 'EVOLUTION' | 'ZAPI',
+        instanceName: tenant.whatsappInstanceName,
+        gatewayUrl: tenant.whatsappGatewayUrl,
+        hasGatewayToken: Boolean(tenant.whatsappGatewayToken),
+        isDemoMode: isDemoSlug(slug),
+      }}
+      dispatchLogs={dispatchLogs.map((log) => ({
+        id: log.id,
+        appointmentId: log.appointmentId,
+        senderNumber: log.senderNumber,
+        recipientName: log.recipientName,
+        recipientPhone: log.recipientPhone,
+        renderedContent: log.renderedContent,
+        status: log.status as 'PENDING' | 'SENT' | 'FAILED',
+        errorMessage: log.errorMessage,
+        scheduledAt: log.scheduledAt.toISOString(),
+        sentAt: log.sentAt?.toISOString() ?? null,
+        createdAt: log.createdAt.toISOString(),
+        whatsappLink: buildWhatsAppLink(log.recipientPhone, log.renderedContent),
       }))}
     />
   )
