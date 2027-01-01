@@ -169,3 +169,30 @@ export async function parseStrictJsonBody(
 
   return { ok: true, data: record }
 }
+export function validateSlotsPerPeriodConfig(
+  limitSlotsPerPeriod: unknown,
+  maxSlotsPerPeriod: unknown,
+):
+  | { ok: true; limitSlotsPerPeriod?: boolean; maxSlotsPerPeriod?: number }
+  | { ok: false; error: string } {
+  if (limitSlotsPerPeriod !== undefined && typeof limitSlotsPerPeriod !== 'boolean') {
+    return { ok: false, error: 'A opção de limitar horários por período deve ser booleana.' }
+  }
+
+  if (maxSlotsPerPeriod !== undefined) {
+    if (
+      typeof maxSlotsPerPeriod !== 'number' ||
+      !Number.isInteger(maxSlotsPerPeriod) ||
+      maxSlotsPerPeriod < 1 ||
+      maxSlotsPerPeriod > 20
+    ) {
+      return { ok: false, error: 'A quantidade de horários por período deve ser um inteiro entre 1 e 20.' }
+    }
+  }
+
+  return {
+    ok: true,
+    ...(limitSlotsPerPeriod !== undefined ? { limitSlotsPerPeriod } : {}),
+    ...(maxSlotsPerPeriod !== undefined ? { maxSlotsPerPeriod } : {}),
+  }
+}

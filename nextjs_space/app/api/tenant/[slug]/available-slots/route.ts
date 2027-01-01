@@ -18,6 +18,18 @@ function minutesToTime(mins: number): string {
   return `${h}:${m}`
 }
 
+function limitSlotsByPeriod(
+  slots: { time: string }[],
+  maxPerPeriod: number,
+): { time: string }[] {
+  const morning = slots.filter((slot) => slot.time < '12:00').slice(0, maxPerPeriod)
+  const afternoon = slots
+    .filter((slot) => slot.time >= '12:00' && slot.time < '18:00')
+    .slice(0, maxPerPeriod)
+  const evening = slots.filter((slot) => slot.time >= '18:00').slice(0, maxPerPeriod)
+  return [...morning, ...afternoon, ...evening]
+}
+
 export async function GET(request: Request, { params }: { params: Promise<{ slug: string }> }) {
   const rate = checkRateLimit(request, RATE_LIMIT_RULES.AVAILABLE_SLOTS)
   if (!rate.allowed) {
@@ -33,7 +45,13 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
     const prisma = getDbForSlug(slug)
     const tenant = await prisma.tenant.findUnique({
       where: { slug },
-      select: { id: true, active: true, expiresAt: true },
+      select: {
+        id: true,
+        active: true,
+        expiresAt: true,
+        limitSlotsPerPeriod: true,
+        maxSlotsPerPeriod: true,
+      },
     })
     if (!tenant || !tenant.active) {
       return NextResponse.json({ error: 'Salão não encontrado' }, { status: 404 })
@@ -149,11 +167,15 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
       }
     }
 
+    const finalSlots = tenant.limitSlotsPerPeriod
+      ? limitSlotsByPeriod(availableOnlySlots, Math.max(1, tenant.maxSlotsPerPeriod))
+      : availableOnlySlots
+
     return NextResponse.json({
       openTime,
       closeTime,
       duration,
-      availableSlots: availableOnlySlots,
+      availableSlots: finalSlots,
     })
   } catch (error) {
     return handleApiError('tenant/available-slots', error, 'Erro ao consultar horários disponíveis')

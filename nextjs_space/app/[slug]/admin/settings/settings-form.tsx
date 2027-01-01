@@ -12,6 +12,7 @@ import { PageHeader } from '@/components/layouts/page-header'
 import { toast } from 'sonner'
 import { useRouter } from 'next/navigation'
 import { TenantAdminSettingsShell } from '@/components/layouts/professional-panel-shell'
+import { Switch } from '@/components/ui/switch'
 import {
   brandColorToHex,
   getBrandForeground,
@@ -33,6 +34,8 @@ export function SettingsForm({
   phone: initPhone,
   address: initAddr,
   inactivityDays: initDays,
+  limitSlotsPerPeriod: initLimitSlotsPerPeriod,
+  maxSlotsPerPeriod: initMaxSlotsPerPeriod,
   logo: initLogo,
   themeMode: initThemeMode,
   brandPrimary: initBrandPrimary,
@@ -44,6 +47,8 @@ export function SettingsForm({
   phone: string
   address: string
   inactivityDays: number
+  limitSlotsPerPeriod: boolean
+  maxSlotsPerPeriod: number
   logo: string | null
   themeMode: string
   brandPrimary: string | null
@@ -54,6 +59,8 @@ export function SettingsForm({
   const [phone, setPhone] = useState(initPhone)
   const [address, setAddress] = useState(initAddr)
   const [days, setDays] = useState(initDays)
+  const [limitSlotsPerPeriod, setLimitSlotsPerPeriod] = useState(initLimitSlotsPerPeriod)
+  const [maxSlotsPerPeriod, setMaxSlotsPerPeriod] = useState(initMaxSlotsPerPeriod)
   const [logo, setLogo] = useState<string | null>(initLogo)
   const [themeMode, setThemeMode] = useState<ThemeMode>(
     initThemeMode === 'LIGHT' || initThemeMode === 'LOGO' ? initThemeMode : 'DARK',
@@ -99,6 +106,8 @@ export function SettingsForm({
           phone,
           address,
           inactivityDays: days,
+          limitSlotsPerPeriod,
+          maxSlotsPerPeriod,
           logo,
           themeMode,
           brandPrimary: primary,
@@ -141,6 +150,37 @@ export function SettingsForm({
             <div className="space-y-2"><Label htmlFor="tenant-phone">Telefone</Label><Input id="tenant-phone" value={phone} onChange={(event) => setPhone(event.target.value)} /></div>
             <div className="space-y-2"><Label htmlFor="tenant-address">Endereço</Label><Input id="tenant-address" value={address} onChange={(event) => setAddress(event.target.value)} /></div>
             <div className="space-y-2"><Label htmlFor="inactivity-days">Dias de inatividade (para alertar clientes inativos)</Label><Input id="inactivity-days" type="number" min={1} value={days} onChange={(event) => setDays(Number(event.target.value))} /></div>
+            <div className="space-y-3 rounded-lg border p-4">
+              <div className="flex items-center justify-between gap-4">
+                <div className="space-y-0.5">
+                  <Label htmlFor="limit-slots-per-period">Limitar horários exibidos por período</Label>
+                  <p className="text-xs text-muted-foreground">
+                    Exibe apenas os primeiros horários disponíveis de manhã, tarde e noite.
+                  </p>
+                </div>
+                <Switch
+                  id="limit-slots-per-period"
+                  checked={limitSlotsPerPeriod}
+                  onCheckedChange={setLimitSlotsPerPeriod}
+                />
+              </div>
+              {limitSlotsPerPeriod && (
+                <div className="space-y-2 pt-2">
+                  <Label htmlFor="max-slots-per-period">Quantidade por período</Label>
+                  <Input
+                    id="max-slots-per-period"
+                    type="number"
+                    min={1}
+                    max={20}
+                    value={maxSlotsPerPeriod}
+                    onChange={(event) => {
+                      const val = Number.parseInt(event.target.value || '1', 10)
+                      setMaxSlotsPerPeriod(Number.isFinite(val) ? Math.min(20, Math.max(1, val)) : 1)
+                    }}
+                  />
+                </div>
+              )}
+            </div>
           </CardContent>
         </Card>
 

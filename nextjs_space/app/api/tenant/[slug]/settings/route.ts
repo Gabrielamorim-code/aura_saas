@@ -7,6 +7,7 @@ import {
   isValidBrandColor,
   parseStrictJsonBody,
   validateSafeLogoDataUrl,
+  validateSlotsPerPeriodConfig,
   validateStringField,
 } from '@/lib/security/validators'
 
@@ -21,6 +22,8 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ sl
       'phone',
       'address',
       'inactivityDays',
+      'limitSlotsPerPeriod',
+      'maxSlotsPerPeriod',
       'logo',
       'themeMode',
       'brandPrimary',
@@ -52,6 +55,14 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ sl
         { error: 'Os dias de inatividade devem ser um número inteiro positivo.' },
         { status: 400 },
       )
+    }
+
+    const slotsConfig = validateSlotsPerPeriodConfig(
+      data.limitSlotsPerPeriod,
+      data.maxSlotsPerPeriod,
+    )
+    if (!slotsConfig.ok) {
+      return NextResponse.json({ error: slotsConfig.error }, { status: 400 })
     }
 
     for (const [field, value] of [
@@ -100,6 +111,12 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ sl
         phone: phoneResult.value,
         address: addressResult.value,
         inactivityDays: data.inactivityDays,
+        ...(slotsConfig.limitSlotsPerPeriod !== undefined
+          ? { limitSlotsPerPeriod: slotsConfig.limitSlotsPerPeriod }
+          : {}),
+        ...(slotsConfig.maxSlotsPerPeriod !== undefined
+          ? { maxSlotsPerPeriod: slotsConfig.maxSlotsPerPeriod }
+          : {}),
         themeMode: data.themeMode,
         brandPrimary: typeof data.brandPrimary === 'string' ? data.brandPrimary : null,
         brandSecondary: typeof data.brandSecondary === 'string' ? data.brandSecondary : null,

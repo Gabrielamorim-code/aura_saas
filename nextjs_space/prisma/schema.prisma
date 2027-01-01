@@ -39,8 +39,10 @@ model Tenant {
   brandPrimary    String?
   brandSecondary  String?
   brandBackground String?
-  inactivityDays  Int             @default(30)
-  active          Boolean         @default(true)
+  inactivityDays      Int             @default(30)
+  limitSlotsPerPeriod Boolean         @default(false)
+  maxSlotsPerPeriod   Int             @default(3)
+  active              Boolean         @default(true)
   expiresAt       DateTime?
   createdAt       DateTime        @default(now())
   updatedAt       DateTime        @updatedAt

@@ -21,6 +21,8 @@ export default async function SettingsPage({ params }: { params: Promise<{ slug:
       phone: true,
       address: true,
       inactivityDays: true,
+      limitSlotsPerPeriod: true,
+      maxSlotsPerPeriod: true,
       logo: true,
       themeMode: true,
       brandPrimary: true,
@@ -40,6 +42,8 @@ export default async function SettingsPage({ params }: { params: Promise<{ slug:
       phone={tenant.phone ?? ''}
       address={tenant.address ?? ''}
       inactivityDays={tenant.inactivityDays}
+      limitSlotsPerPeriod={tenant.limitSlotsPerPeriod}
+      maxSlotsPerPeriod={tenant.maxSlotsPerPeriod}
       logo={tenant.logo}
       themeMode={tenant.themeMode}
       brandPrimary={tenant.brandPrimary}
