@@ -84,7 +84,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
               select: authUserSelect,
             }))
 
-        if (!user) return null
+        if (!user || !user.passwordHash) return null
 
         const valid = await bcrypt.compare(credentials.password, user.passwordHash)
         if (!valid) return null
@@ -130,7 +130,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     async session({ session, token }) {
       if (session.user) {
         session.user.id = (token.sub ?? token.id ?? '') as string
-        session.user.role = token.role
+        if (token.role) session.user.role = token.role
         session.user.tenantId = token.tenantId ?? null
         session.user.tenantSlug = token.tenantSlug ?? null
         session.user.professionalId = token.professionalId ?? null

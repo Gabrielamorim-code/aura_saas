@@ -69,7 +69,7 @@ export async function POST(request: Request) {
           select: loginUserSelect,
         }))
 
-    if (!user) {
+    if (!user || !user.passwordHash) {
       return NextResponse.json({ error: 'Credenciais inválidas' }, { status: 401 })
     }
 
